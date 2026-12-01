@@ -34,11 +34,32 @@ The first backend is OpenJDK javac compiled by TeaVM (see `COMPILER_RESEARCH.md`
 
 | Crate | State | Responsibility |
 |---|---|---|
-| `classfile` | implemented, tested on 24,693 classes from JDK 25 and Minecraft 1.21.11 | Class file parsing, constant pool, attributes, annotation types, version checks |
-| `java-toolchain` | implemented | Compiler trait, request/response types, output verification |
-| `virtual-fs`, `project`, `resolver`, `mappings`, `remapper`, `mixin`, `jar`, `validator`, `core`, `browser-bridge` | not started | See `BUILD_PIPELINE.md` once written |
+| `classfile` | implemented; parses 24,693 classes from JDK 25 and Minecraft 1.21.11 | Class file parsing, constant pool, attributes, annotation types, version checks |
+| `java-toolchain` | implemented | `JavaCompiler` trait, request/response types, output verification |
+| `archive` | implemented; reads all 29,119 entries of real Minecraft and Fabric JARs | Hardened ZIP reader (path, size, ratio, entry limits, CRC checks) and deterministic writer |
+| `fabric-metadata` | implemented; validates 47 real Fabric API and Loader `fabric.mod.json` files | `fabric.mod.json` schema 1 parsing, generation, reference checks against JAR contents |
+| `jar-builder` | implemented | Mod JAR layout, generated manifest, reserved-path and conflict rules |
+| `build-validator` | implemented | Independent validation of a finished JAR: structure, manifest, metadata, entrypoint types, class versions |
+| `core` | implemented; integration-tested with a host `javac` backend | Staged build orchestration, progress, cooperative cancellation, structured failures |
+| `browser-bridge` | implemented; tested in Chromium | wasm-bindgen engine, `TeaVmJavac` backend over the `JavacHost` import |
+| mappings, remapper, dependency resolver, mixin support, project parser, virtual filesystem | not started | |
 
 Crates are added when they have working code, not as empty placeholders.
+
+## Browser runtime
+
+```
+main thread                      build worker (module worker)
+BuildClient ── postMessage ───▶  build.worker.ts
+  cancel(): Atomics flag            Engine (Rust, wasm-bindgen, 570 KB)
+  or terminate + respawn              run_build → TeaVmJavac ──▶ JavacHost (TypeScript)
+                                                                   └▶ modulus-javac.wasm (TeaVM WasmGC)
+```
+
+- Messages are typed by `apps/web/src/build/protocol.ts`. The engine returns a JSON summary that `summary.ts` validates field by field before the UI sees it.
+- Classpath archives and resources cross the worker boundary as transferred `ArrayBuffer`s.
+- Cancellation: on cross-origin isolated pages the client writes the build id into a `SharedArrayBuffer`; the engine checks it between stages. A stage that does not finish within 1.5 s, or any cancel on a non-isolated page, terminates the worker. The client then respawns it and re-sends the classpath. javac itself cannot be interrupted mid-compile except by termination.
+- Known cost: each classpath archive is held once in the engine and once (decompressed) inside the compiler. Stripping method bodies before handing archives to javac is planned.
 
 ## Toolchains
 
