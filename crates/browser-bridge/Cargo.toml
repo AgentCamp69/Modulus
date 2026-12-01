@@ -14,6 +14,7 @@ modulus-build-validator = { path = "../build-validator" }
 modulus-core = { path = "../core" }
 modulus-environment = { path = "../environment" }
 modulus-java-toolchain = { path = "../java-toolchain" }
+modulus-project = { path = "../project" }
 modulus-remapper = { path = "../remapper" }
 modulus-resolver = { path = "../resolver" }
 serde = { version = "1", features = ["derive"] }

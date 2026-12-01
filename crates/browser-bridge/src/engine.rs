@@ -6,7 +6,8 @@ use modulus_java_toolchain::{ClassPathArchive, JavaRelease, SourceUnit};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
-use crate::environment::EnvironmentBuilder;
+use crate::environment::{EnvironmentBuilder, EnvironmentTarget};
+use crate::project::ProjectBundle;
 use crate::javac_host::{JavacHost, TeaVmJavac};
 use modulus_environment::DevelopmentEnvironment;
 use crate::summary::BuildSummary;
@@ -88,6 +89,7 @@ impl BuildOutcome {
 pub struct Engine {
     compiler: TeaVmJavac,
     environment: Option<DevelopmentEnvironment>,
+    environment_target: Option<EnvironmentTarget>,
     class_path: BTreeMap<String, Arc<[u8]>>,
     resources: BTreeMap<String, Vec<u8>>,
 }
@@ -96,7 +98,7 @@ pub struct Engine {
 impl Engine {
     #[wasm_bindgen(constructor)]
     pub fn new(host: JavacHost) -> Engine {
-        Engine { compiler: TeaVmJavac::new(host), environment: None, class_path: BTreeMap::new(), resources: BTreeMap::new() }
+        Engine { compiler: TeaVmJavac::new(host), environment: None, environment_target: None, class_path: BTreeMap::new(), resources: BTreeMap::new() }
     }
 
     #[wasm_bindgen(js_name = setClassPathArchive)]
@@ -117,8 +119,11 @@ impl Engine {
     #[wasm_bindgen(js_name = installEnvironment)]
     pub fn install_environment(&mut self, builder: EnvironmentBuilder, monitor: &BuildMonitorHost) -> Result<String, JsError> {
         self.environment = None;
+        self.environment_target = None;
+        let target = builder.target();
         let (environment, summary) = builder.assemble(monitor)?;
         self.environment = Some(environment);
+        self.environment_target = Some(target);
         Ok(summary)
     }
 
@@ -130,6 +135,46 @@ impl Engine {
     #[wasm_bindgen(js_name = clearResources)]
     pub fn clear_resources(&mut self) {
         self.resources.clear();
+    }
+
+    #[wasm_bindgen(js_name = buildProject)]
+    pub fn build_project(&mut self, bundle: &ProjectBundle, monitor: &BuildMonitorHost) -> Result<BuildOutcome, JsError> {
+        let layout = modulus_project::analyze(bundle.files()).map_err(|e| JsError::new(&e.to_string()))?;
+        let config = &layout.config;
+        let environment = self.environment.as_ref().ok_or_else(|| JsError::new("prepare the Minecraft environment before building"))?;
+        let report = &environment.report;
+        let wanted = EnvironmentTarget {
+            minecraft: config.minecraft.version.clone(),
+            loader: config.fabric.loader.clone(),
+            fabric_api: config.fabric.api.clone(),
+            yarn: config.minecraft.yarn.clone(),
+        };
+        if self.environment_target.as_ref() != Some(&wanted) {
+            return Err(JsError::new(&format!(
+                "the prepared environment does not match modulus.toml (Minecraft {}, Fabric Loader {}, Fabric API {}); prepare it again",
+                wanted.minecraft, wanted.loader, wanted.fabric_api
+            )));
+        }
+        let release = JavaRelease::from_number(config.minecraft.java)
+            .ok_or_else(|| JsError::new(&format!("unsupported Java release {}", config.minecraft.java)))?;
+        if report.java_release != config.minecraft.java {
+            return Err(JsError::new(&format!(
+                "Minecraft {} requires Java {}, modulus.toml targets Java {}",
+                report.minecraft, report.java_release, config.minecraft.java
+            )));
+        }
+        let request = BuildRequest {
+            mod_id: config.project.mod_id.clone(),
+            release,
+            sources: layout.sources.iter().map(|s| SourceUnit { path: s.path.clone(), text: s.text.clone() }).collect(),
+            resources: layout.resources.iter().map(|r| Resource { path: r.path.clone(), bytes: r.bytes.clone() }).collect(),
+            class_path: environment.class_path.clone(),
+            manifest_attributes: vec![("Fabric-Minecraft-Version".into(), config.minecraft.version.clone())],
+            debug_info: true,
+            parameter_names: true,
+            output_mapping: environment.output.clone(),
+        };
+        self.run(&request, monitor)
     }
 
     pub fn build(&mut self, project_json: &str, monitor: &BuildMonitorHost) -> Result<BuildOutcome, JsError> {
@@ -171,7 +216,13 @@ impl Engine {
             parameter_names: project.parameter_names,
             output_mapping,
         };
-        let outcome = run_build(&mut self.compiler, &request, &mut JsMonitor(monitor));
+        self.run(&request, monitor)
+    }
+}
+
+impl Engine {
+    fn run(&mut self, request: &BuildRequest, monitor: &BuildMonitorHost) -> Result<BuildOutcome, JsError> {
+        let outcome = run_build(&mut self.compiler, request, &mut JsMonitor(monitor));
         let (summary, jar) = match outcome {
             Ok(artifact) => (BuildSummary::succeeded(&artifact), Some(artifact.jar)),
             Err(failure) => (BuildSummary::failed(&failure), None),

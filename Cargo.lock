@@ -195,6 +195,7 @@ dependencies = [
  "modulus-core",
  "modulus-environment",
  "modulus-java-toolchain",
+ "modulus-project",
  "modulus-remapper",
  "modulus-resolver",
  "serde",

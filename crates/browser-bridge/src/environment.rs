@@ -59,6 +59,14 @@ struct EnvironmentSummary {
     class_path: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct EnvironmentTarget {
+    pub minecraft: String,
+    pub loader: String,
+    pub fabric_api: String,
+    pub yarn: Option<String>,
+}
+
 struct Pending {
     download: Download,
     coordinate: Coordinate,
@@ -264,6 +272,18 @@ impl EnvironmentBuilder {
         }
         for module in self.fabric_modules.clone().unwrap_or_default() {
             add(maven_download(&format!("fabric-api:{module}"), &module));
+        }
+    }
+
+    pub(crate) fn target(&self) -> EnvironmentTarget {
+        EnvironmentTarget {
+            minecraft: self.version.id.clone(),
+            loader: self.loader.loader.version.clone(),
+            fabric_api: self.fabric_api.version.clone(),
+            yarn: match &self.mappings {
+                NamedMappings::Yarn { version } => Some(version.clone()),
+                NamedMappings::Mojang => None,
+            },
         }
     }
 
