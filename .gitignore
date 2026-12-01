@@ -10,3 +10,5 @@ dist/
 .env
 .DS_Store
 /apps/web/src/engine/generated/
+/tests/fabric-load/work/
+/tests/fabric-load/mods/
