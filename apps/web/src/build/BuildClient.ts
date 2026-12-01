@@ -1,5 +1,8 @@
 import type {
   EnvironmentSummary,
+  ProjectFile,
+  ProjectOperation,
+  ProjectResult,
   EnvironmentTarget,
   JavaRelease,
   ProjectBuild,
@@ -68,6 +71,7 @@ export class BuildClient {
   private readonly classPath = new Map<string, ArrayBuffer>();
   private readonly lastStage = new Map<number, string>();
   private readonly environments = new Map<number, PendingEnvironment>();
+  private readonly projectRequests = new Map<number, { resolve(result: ProjectResult): void; reject(error: Error): void }>();
   private nextBuildId = 1;
 
   constructor(private readonly toolchain: ToolchainLocation) {}
@@ -104,6 +108,25 @@ export class BuildClient {
     return { buildId, result };
   }
 
+  async project(operation: ProjectOperation): Promise<ProjectResult> {
+    await this.start();
+    const requestId = this.nextBuildId++;
+    const result = new Promise<ProjectResult>((resolve, reject) => this.projectRequests.set(requestId, { resolve, reject }));
+    this.send({ type: "project", requestId, operation });
+    return result;
+  }
+
+  async buildProject(files: ProjectFile[], onProgress: (progress: BuildProgress) => void): Promise<{ buildId: number; result: Promise<BuildResult> }> {
+    await this.start();
+    const buildId = this.nextBuildId++;
+    const result = new Promise<BuildResult>((resolve, reject) => {
+      this.pending.set(buildId, { resolve, reject, onProgress });
+    });
+    const copies = files.map((file) => ({ path: file.path, bytes: file.bytes.slice(0) }));
+    this.send({ type: "build-project", buildId, files: copies }, copies.map((file) => file.bytes));
+    return { buildId, result };
+  }
+
   async prepareEnvironment(
     target: EnvironmentTarget,
     libraryFiles: File[],
@@ -133,6 +156,14 @@ export class BuildClient {
     this.ready = null;
     for (const build of this.pending.values()) build.reject(new Error("build client disposed"));
     this.pending.clear();
+    this.rejectRequests(new Error("build client disposed"));
+  }
+
+  private rejectRequests(error: Error): void {
+    for (const request of this.projectRequests.values()) request.reject(error);
+    this.projectRequests.clear();
+    for (const environment of this.environments.values()) environment.reject(error);
+    this.environments.clear();
   }
 
   private restart(cancelledBuildId: number): void {
@@ -145,6 +176,7 @@ export class BuildClient {
       else build.reject(new Error("the compiler worker was restarted"));
     }
     this.pending.clear();
+    this.rejectRequests(new Error("the compiler worker was restarted"));
     void this.start();
   }
 
@@ -219,6 +251,14 @@ export class BuildClient {
         const pending = this.environments.get(event.requestId);
         this.environments.delete(event.requestId);
         pending?.reject(new EnvironmentError(event.message, event.missingLibraries));
+        return;
+      }
+      case "project-result":
+      case "project-failed": {
+        const pending = this.projectRequests.get(event.requestId);
+        this.projectRequests.delete(event.requestId);
+        if (event.type === "project-result") pending?.resolve(event.result);
+        else pending?.reject(new Error(event.message));
         return;
       }
       case "ready":

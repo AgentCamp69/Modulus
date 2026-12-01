@@ -50,6 +50,46 @@ export interface ProjectBuild {
   useEnvironment: boolean;
 }
 
+export interface ProjectFile {
+  path: string;
+  bytes: ArrayBuffer;
+}
+
+export interface ProjectConfig {
+  project: { name: string; mod_id: string; version: string; package: string };
+  minecraft: { version: string; java: number; yarn?: string };
+  fabric: { loader: string; api: string };
+  layout: { sources: string; resources: string };
+}
+
+export interface ProjectLayout {
+  config: ProjectConfig;
+  sources: string[];
+  resources: string[];
+  ignored: string[];
+}
+
+export interface RetargetInput {
+  minecraft: string;
+  java: number;
+  loader: string;
+  fabricApi: string;
+  yarn: string | null;
+}
+
+export type ProjectOperation =
+  | { kind: "template"; config: ProjectConfig }
+  | { kind: "import"; archive: ArrayBuffer }
+  | { kind: "export"; files: ProjectFile[] }
+  | { kind: "retarget"; files: ProjectFile[]; target: RetargetInput }
+  | { kind: "analyze"; files: ProjectFile[] };
+
+export interface ProjectResult {
+  files: ProjectFile[] | null;
+  archive: ArrayBuffer | null;
+  layout: ProjectLayout | null;
+}
+
 export interface ToolchainLocation {
   compilerModule: string;
   compilerRuntime: string;
@@ -61,7 +101,9 @@ export type WorkerRequest =
   | { type: "set-classpath"; id: string; bytes: ArrayBuffer }
   | { type: "remove-classpath"; id: string }
   | { type: "build"; buildId: number; project: ProjectBuild; resources: ResourceFile[] }
-  | { type: "prepare-environment"; requestId: number; target: EnvironmentTarget; libraryFiles: File[] };
+  | { type: "prepare-environment"; requestId: number; target: EnvironmentTarget; libraryFiles: File[] }
+  | { type: "project"; requestId: number; operation: ProjectOperation }
+  | { type: "build-project"; buildId: number; files: ProjectFile[] };
 
 export type WorkerEvent =
   | { type: "ready"; releases: JavaRelease[] }
@@ -71,4 +113,6 @@ export type WorkerEvent =
   | { type: "failure"; buildId: number | null; message: string }
   | { type: "environment-progress"; requestId: number; step: string; detail: string }
   | { type: "environment-ready"; requestId: number; summary: EnvironmentSummary; durationMs: number }
-  | { type: "environment-failed"; requestId: number; message: string; missingLibraries: RequiredLibrary[] };
+  | { type: "environment-failed"; requestId: number; message: string; missingLibraries: RequiredLibrary[] }
+  | { type: "project-result"; requestId: number; result: ProjectResult }
+  | { type: "project-failed"; requestId: number; message: string };

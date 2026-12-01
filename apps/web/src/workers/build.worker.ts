@@ -1,9 +1,10 @@
 import initEngine, { Engine } from "../engine/generated/modulus_engine";
-import type { BuildMonitorHost } from "../engine/generated/modulus_engine";
+import type { BuildMonitorHost, BuildOutcome } from "../engine/generated/modulus_engine";
 import type { JavaRelease, ToolchainLocation, WorkerEvent, WorkerRequest } from "../build/protocol";
 import { parseBuildSummary } from "../build/summary";
 import { MissingLibrariesError, prepareEnvironment } from "./environment";
 import { TeaVmJavacHost } from "./javacHost";
+import { bundleOf, runProjectOperation, transferablesOf } from "./projectOperations";
 import { loadCompilerModule } from "./teavm";
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -49,6 +50,17 @@ function monitorFor(buildId: number): BuildMonitorHost {
   };
 }
 
+function finish(buildId: number, started: number, outcome: BuildOutcome): void {
+  try {
+    const summary = parseBuildSummary(outcome.summary);
+    const jar = outcome.takeJar();
+    const buffer = jar ? jar.slice().buffer : null;
+    post({ type: "finished", buildId, summary, jar: buffer, durationMs: performance.now() - started }, buffer ? [buffer] : []);
+  } finally {
+    outcome.free();
+  }
+}
+
 function build(request: Extract<WorkerRequest, { type: "build" }>): void {
   const current = requireEngine();
   const started = performance.now();
@@ -56,17 +68,17 @@ function build(request: Extract<WorkerRequest, { type: "build" }>): void {
   for (const resource of request.resources) {
     current.setResource(resource.path, new Uint8Array(resource.bytes));
   }
-  const outcome = current.build(JSON.stringify(request.project), monitorFor(request.buildId));
+  finish(request.buildId, started, current.build(JSON.stringify(request.project), monitorFor(request.buildId)));
+}
+
+function buildProject(request: Extract<WorkerRequest, { type: "build-project" }>): void {
+  const current = requireEngine();
+  const started = performance.now();
+  const bundle = bundleOf(request.files);
   try {
-    const summary = parseBuildSummary(outcome.summary);
-    const jar = outcome.takeJar();
-    const buffer = jar ? jar.slice().buffer : null;
-    post(
-      { type: "finished", buildId: request.buildId, summary, jar: buffer, durationMs: performance.now() - started },
-      buffer ? [buffer] : [],
-    );
+    finish(request.buildId, started, current.buildProject(bundle, monitorFor(request.buildId)));
   } finally {
-    outcome.free();
+    bundle.free();
   }
 }
 
@@ -85,6 +97,18 @@ async function handle(request: WorkerRequest): Promise<void> {
     case "build":
       build(request);
       return;
+    case "build-project":
+      buildProject(request);
+      return;
+    case "project": {
+      try {
+        const result = runProjectOperation(request.operation);
+        post({ type: "project-result", requestId: request.requestId, result }, transferablesOf(result));
+      } catch (error) {
+        post({ type: "project-failed", requestId: request.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
     case "prepare-environment": {
       const started = performance.now();
       try {
