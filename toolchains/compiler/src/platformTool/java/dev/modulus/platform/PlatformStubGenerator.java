@@ -27,6 +27,11 @@ import org.objectweb.asm.Opcodes;
 
 public final class PlatformStubGenerator {
     private static final Set<String> EXTRA_MODULES = Set.of("jdk.unsupported");
+    private static final Set<String> COMPILER_SUPPORT_CLASSES = Set.of(
+            "jdk/internal/javac/PreviewFeature.class",
+            "jdk/internal/javac/PreviewFeature$Feature.class",
+            "jdk/internal/javac/ParticipatesInPreview.class",
+            "jdk/internal/javac/Restricted.class");
 
     private PlatformStubGenerator() {
     }
@@ -83,6 +88,10 @@ public final class PlatformStubGenerator {
                 }
                 int slash = relative.lastIndexOf('/');
                 String packageName = slash < 0 ? "" : relative.substring(0, slash);
+                if (COMPILER_SUPPORT_CLASSES.contains(relative)) {
+                    classes.put(relative, stripClass(Files.readAllBytes(file)));
+                    continue;
+                }
                 if (!exported.contains(packageName)) {
                     continue;
                 }
