@@ -1,7 +1,7 @@
 /target/
 node_modules/
 dist/
-build/
+/toolchains/compiler/build/
 .gradle/
 *.log
 /apps/web/public/toolchain/
