@@ -16,6 +16,13 @@ fn resolved(names: &[Option<String>], namespace: usize) -> Option<&str> {
     names[..=namespace.min(names.len().saturating_sub(1))].iter().rev().find_map(Option::as_deref)
 }
 
+fn resolved_member(names: &[Option<String>], namespace: usize) -> Option<&str> {
+    if namespace == 0 {
+        return names.first().and_then(Option::as_deref);
+    }
+    names[1..=namespace.min(names.len().saturating_sub(1))].iter().rev().find_map(Option::as_deref)
+}
+
 impl Remapping {
     pub fn between(tree: &MappingTree, from: &str, to: &str) -> Result<Self, RemapError> {
         let namespace = |name: &str| tree.namespace(name).ok_or_else(|| RemapError::UnknownNamespace(name.to_owned()));
@@ -32,7 +39,7 @@ impl Remapping {
                 remapping.classes.insert(owner.to_owned(), target.to_owned());
             }
             for field in &class.fields {
-                let (Some(name), Some(mapped)) = (resolved(&field.names, from), resolved(&field.names, to)) else { continue };
+                let (Some(name), Some(mapped)) = (resolved(&field.names, from), resolved_member(&field.names, to)) else { continue };
                 if name == mapped {
                     continue;
                 }
@@ -44,7 +51,7 @@ impl Remapping {
                     .push((descriptor, mapped.to_owned()));
             }
             for method in &class.methods {
-                let (Some(name), Some(mapped)) = (resolved(&method.names, from), resolved(&method.names, to)) else { continue };
+                let (Some(name), Some(mapped)) = (resolved(&method.names, from), resolved_member(&method.names, to)) else { continue };
                 if name == mapped {
                     continue;
                 }

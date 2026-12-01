@@ -246,6 +246,26 @@ fn build_for(minecraft: &str, fabric_api_version: &str, mappings: NamedMappings,
     std::fs::create_dir_all(&output).unwrap_or_else(|e| panic!("{e}"));
     std::fs::write(output.join(format!("modulus-example-{minecraft}.jar")), &artifact.jar).unwrap_or_else(|e| panic!("{e}"));
     if environment.output.is_some() {
+        let obfuscated_members: Vec<String> = [&main, &mixin]
+            .iter()
+            .flat_map(|class| {
+                let pool = &class.constant_pool;
+                pool.entries().filter_map(move |(_, constant)| {
+                    let (owner, name_and_type) = match constant {
+                        modulus_classfile::Constant::FieldRef { class, name_and_type }
+                        | modulus_classfile::Constant::MethodRef { class, name_and_type }
+                        | modulus_classfile::Constant::InterfaceMethodRef { class, name_and_type } => (*class, *name_and_type),
+                        _ => return None,
+                    };
+                    let owner = pool.class_name(owner).ok()?;
+                    let modulus_classfile::Constant::NameAndType { name, .. } = pool.get(name_and_type).ok()? else { return None };
+                    let name = pool.utf8(*name).ok()?;
+                    let suspicious = owner.starts_with("net/minecraft/") && name.len() <= 3 && name.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+                    suspicious.then(|| format!("{owner}.{name}"))
+                })
+            })
+            .collect();
+        assert!(obfuscated_members.is_empty(), "obfuscated member names leaked into the output: {obfuscated_members:?}");
         assert!(referenced.iter().all(|name| name.starts_with("net/minecraft/class_") || name.starts_with("net/minecraft/server/MinecraftServer")));
     } else {
         assert!(referenced.contains(&"net/minecraft/world/item/ItemStack"));
