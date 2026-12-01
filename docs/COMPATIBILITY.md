@@ -56,4 +56,4 @@ Libraries are matched by content hash, so any folder layout works. Matched files
 
 ### Blocked
 
-- Real Fabric load for 26.1.2: the harness and the browser-built JAR are ready; the run waits for the operator.
+- Real Fabric load for 26.1.2. The first run (2026-12-01) loaded and linked the mod, then failed inside the sample mod: Minecraft 26.1 throws `NullPointerException: Components not bound yet` when an `ItemStack` is constructed during mod initialization, before item components are bound. The JAR's references were correct (no linkage errors). The sample mod now looks up the registry key at initialization and constructs the `ItemStack` in the `SERVER_STARTED` callback, for all three versions. The rebuilt browser JARs wait for the operator to rerun the load tests; the 1.21.1 and 1.21.11 results above were obtained with the previous version of the sample, which constructed the `ItemStack` during initialization.

@@ -103,13 +103,14 @@ public final class ExampleMod implements ModInitializer {{
 
     @Override
     public void onInitialize() {{
-        ItemStack stack = new ItemStack(Items.DIAMOND, 3);
-        {identifier} id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        LOGGER.info("MODULUS item {{}} x{{}} (max {{}})", id, stack.getCount(), stack.getMaxStackSize());
+        {identifier} id = BuiltInRegistries.ITEM.getKey(Items.DIAMOND);
+        LOGGER.info("MODULUS registry lookup {{}}", id);
         ServerLifecycleEvents.SERVER_STARTED.register(this::onStarted);
     }}
 
     private void onStarted(MinecraftServer server) {{
+        ItemStack stack = new ItemStack(Items.DIAMOND, 3);
+        LOGGER.info("MODULUS item {{}} x{{}} (max {{}})", BuiltInRegistries.ITEM.getKey(stack.getItem()), stack.getCount(), stack.getMaxStackSize());
         LOGGER.info("MODULUS server started: version {{}}, motd {{}}, players {{}}", server.getServerVersion(), server.getMotd(), server.getPlayerCount());
     }}
 }}
