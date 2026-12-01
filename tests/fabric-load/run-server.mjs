@@ -11,6 +11,7 @@ const ACCEPT_FLAG = "--i-accept-the-minecraft-eula";
 const META = "https://meta.fabricmc.net/v2";
 const MAVEN = "https://maven.fabricmc.net";
 const TIMEOUT_MS = 10 * 60 * 1000;
+const EXPECTATION_GRACE_MS = 60 * 1000;
 const here = fileURLToPath(new URL(".", import.meta.url));
 
 function options() {
@@ -83,7 +84,15 @@ function runServer(java, directory, launcher, expectations) {
     const seen = new Map(expectations.map((pattern) => [pattern, false]));
     const problems = [];
     const server = spawn(java, ["-Xmx2G", "-jar", launcher, "nogui"], { cwd: directory, stdio: ["pipe", "pipe", "pipe"] });
+    let reachedDone = false;
     let stopping = false;
+    let graceTimer = null;
+    const stop = () => {
+      if (stopping) return;
+      stopping = true;
+      if (graceTimer) clearTimeout(graceTimer);
+      server.stdin.write("stop\n");
+    };
     const timer = setTimeout(() => {
       problems.push("timed out");
       server.kill("SIGKILL");
@@ -92,10 +101,11 @@ function runServer(java, directory, launcher, expectations) {
       process.stdout.write(`  | ${line}\n`);
       for (const pattern of seen.keys()) if (line.includes(pattern)) seen.set(pattern, true);
       if (/Mixin apply.*failed|Could not execute entrypoint|Incompatible mods found|Exception in thread/.test(line)) problems.push(line);
-      if (!stopping && line.includes("Done (")) {
-        stopping = true;
-        server.stdin.write("stop\n");
+      if (line.includes("Done (")) {
+        reachedDone = true;
+        graceTimer = setTimeout(stop, EXPECTATION_GRACE_MS);
       }
+      if (reachedDone && [...seen.values()].every(Boolean)) stop();
     };
     let buffered = "";
     const consume = (chunk) => {
@@ -110,7 +120,8 @@ function runServer(java, directory, launcher, expectations) {
     server.stderr.on("data", consume);
     server.on("exit", (code) => {
       clearTimeout(timer);
-      resolveRun({ code, seen: Object.fromEntries(seen), problems, reachedDone: stopping });
+      if (graceTimer) clearTimeout(graceTimer);
+      resolveRun({ code, seen: Object.fromEntries(seen), problems, reachedDone });
     });
   });
 }
