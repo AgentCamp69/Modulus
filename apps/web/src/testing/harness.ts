@@ -62,6 +62,7 @@ function project(release: JavaRelease, source: string): ProjectBuild {
     manifest: [["Fabric-Minecraft-Version", "1.21.1"]],
     sources: [{ path: "com/example/modulus/ExampleMod.java", text: source }],
     classPath: CLASS_PATH.map((entry) => entry.id),
+    useEnvironment: false,
   };
 }
 

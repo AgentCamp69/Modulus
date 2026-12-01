@@ -2,6 +2,7 @@ import initEngine, { Engine } from "../engine/generated/modulus_engine";
 import type { BuildMonitorHost } from "../engine/generated/modulus_engine";
 import type { JavaRelease, ToolchainLocation, WorkerEvent, WorkerRequest } from "../build/protocol";
 import { parseBuildSummary } from "../build/summary";
+import { MissingLibrariesError, prepareEnvironment } from "./environment";
 import { TeaVmJavacHost } from "./javacHost";
 import { loadCompilerModule } from "./teavm";
 
@@ -84,6 +85,23 @@ async function handle(request: WorkerRequest): Promise<void> {
     case "build":
       build(request);
       return;
+    case "prepare-environment": {
+      const started = performance.now();
+      try {
+        const summary = await prepareEnvironment(requireEngine(), request.target, request.libraryFiles, monitorFor(-request.requestId), (progress) =>
+          post({ type: "environment-progress", requestId: request.requestId, step: progress.step, detail: progress.detail }),
+        );
+        post({ type: "environment-ready", requestId: request.requestId, summary, durationMs: performance.now() - started });
+      } catch (error) {
+        post({
+          type: "environment-failed",
+          requestId: request.requestId,
+          message: error instanceof Error ? error.message : String(error),
+          missingLibraries: error instanceof MissingLibrariesError ? error.missing : [],
+        });
+      }
+      return;
+    }
   }
 }
 

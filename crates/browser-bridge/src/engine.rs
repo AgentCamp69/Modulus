@@ -6,7 +6,9 @@ use modulus_java_toolchain::{ClassPathArchive, JavaRelease, SourceUnit};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
+use crate::environment::EnvironmentBuilder;
 use crate::javac_host::{JavacHost, TeaVmJavac};
+use modulus_environment::DevelopmentEnvironment;
 use crate::summary::BuildSummary;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -23,10 +25,10 @@ extern "C" {
     pub type BuildMonitorHost;
 
     #[wasm_bindgen(method, js_name = stageStarted)]
-    fn stage_started(this: &BuildMonitorHost, stage: &str, index: usize, count: usize);
+    pub(crate) fn stage_started(this: &BuildMonitorHost, stage: &str, index: usize, count: usize);
 
     #[wasm_bindgen(method, js_name = isCancelled)]
-    fn is_cancelled(this: &BuildMonitorHost) -> bool;
+    pub(crate) fn is_cancelled(this: &BuildMonitorHost) -> bool;
 }
 
 struct JsMonitor<'a>(&'a BuildMonitorHost);
@@ -52,6 +54,8 @@ struct ProjectBuild {
     manifest: Vec<(String, String)>,
     sources: Vec<ProjectSource>,
     class_path: Vec<String>,
+    #[serde(default)]
+    use_environment: bool,
 }
 
 #[derive(Deserialize)]
@@ -83,6 +87,7 @@ impl BuildOutcome {
 #[wasm_bindgen]
 pub struct Engine {
     compiler: TeaVmJavac,
+    environment: Option<DevelopmentEnvironment>,
     class_path: BTreeMap<String, Arc<[u8]>>,
     resources: BTreeMap<String, Vec<u8>>,
 }
@@ -91,7 +96,7 @@ pub struct Engine {
 impl Engine {
     #[wasm_bindgen(constructor)]
     pub fn new(host: JavacHost) -> Engine {
-        Engine { compiler: TeaVmJavac::new(host), class_path: BTreeMap::new(), resources: BTreeMap::new() }
+        Engine { compiler: TeaVmJavac::new(host), environment: None, class_path: BTreeMap::new(), resources: BTreeMap::new() }
     }
 
     #[wasm_bindgen(js_name = setClassPathArchive)]
@@ -109,6 +114,14 @@ impl Engine {
         self.class_path.keys().cloned().collect()
     }
 
+    #[wasm_bindgen(js_name = installEnvironment)]
+    pub fn install_environment(&mut self, builder: EnvironmentBuilder, monitor: &BuildMonitorHost) -> Result<String, JsError> {
+        self.environment = None;
+        let (environment, summary) = builder.assemble(monitor)?;
+        self.environment = Some(environment);
+        Ok(summary)
+    }
+
     #[wasm_bindgen(js_name = setResource)]
     pub fn set_resource(&mut self, path: String, bytes: Vec<u8>) {
         self.resources.insert(path, bytes);
@@ -123,7 +136,20 @@ impl Engine {
         let project: ProjectBuild = serde_json::from_str(project_json)?;
         let release = JavaRelease::from_number(project.java_release)
             .ok_or_else(|| JsError::new(&format!("unsupported Java release {}", project.java_release)))?;
-        let class_path = project
+        let mut class_path: Vec<ClassPathArchive> = Vec::new();
+        let mut output_mapping = None;
+        if project.use_environment {
+            let environment = self.environment.as_ref().ok_or_else(|| JsError::new("no development environment is installed"))?;
+            if environment.report.java_release != project.java_release {
+                return Err(JsError::new(&format!(
+                    "Minecraft {} requires Java {}, the project targets Java {}",
+                    environment.report.minecraft, environment.report.java_release, project.java_release
+                )));
+            }
+            class_path.extend(environment.class_path.iter().cloned());
+            output_mapping = environment.output.clone();
+        }
+        let explicit = project
             .class_path
             .iter()
             .map(|id| {
@@ -133,6 +159,7 @@ impl Engine {
                     .ok_or_else(|| JsError::new(&format!("classpath archive {id} has not been provided")))
             })
             .collect::<Result<Vec<_>, _>>()?;
+        class_path.extend(explicit);
         let request = BuildRequest {
             mod_id: project.mod_id,
             release,
@@ -142,7 +169,7 @@ impl Engine {
             manifest_attributes: project.manifest,
             debug_info: project.debug_info,
             parameter_names: project.parameter_names,
-            output_mapping: None,
+            output_mapping,
         };
         let outcome = run_build(&mut self.compiler, &request, &mut JsMonitor(monitor));
         let (summary, jar) = match outcome {

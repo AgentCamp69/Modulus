@@ -14,7 +14,7 @@ export default defineConfig({
   build: {
     target: "es2023",
     rollupOptions: {
-      input: { app: "index.html", harness: "harness.html" },
+      input: { app: "index.html", harness: "harness.html", minecraft: "minecraft-harness.html" },
     },
   },
 });

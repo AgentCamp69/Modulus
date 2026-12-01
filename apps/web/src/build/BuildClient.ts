@@ -1,4 +1,14 @@
-import type { JavaRelease, ProjectBuild, ResourceFile, ToolchainLocation, WorkerEvent, WorkerRequest } from "./protocol";
+import type {
+  EnvironmentSummary,
+  EnvironmentTarget,
+  JavaRelease,
+  ProjectBuild,
+  RequiredLibrary,
+  ResourceFile,
+  ToolchainLocation,
+  WorkerEvent,
+  WorkerRequest,
+} from "./protocol";
 import type { BuildSummary } from "./summary";
 
 export interface BuildProgress {
@@ -20,6 +30,18 @@ interface PendingBuild {
 }
 
 const CANCEL_GRACE_MS = 1500;
+
+export class EnvironmentError extends Error {
+  constructor(message: string, readonly missingLibraries: RequiredLibrary[]) {
+    super(message);
+  }
+}
+
+interface PendingEnvironment {
+  resolve(result: { summary: EnvironmentSummary; durationMs: number }): void;
+  reject(error: Error): void;
+  onProgress: (step: string, detail: string) => void;
+}
 
 function cancelledResult(stage: string | null): BuildResult {
   return {
@@ -45,6 +67,7 @@ export class BuildClient {
   private readonly pending = new Map<number, PendingBuild>();
   private readonly classPath = new Map<string, ArrayBuffer>();
   private readonly lastStage = new Map<number, string>();
+  private readonly environments = new Map<number, PendingEnvironment>();
   private nextBuildId = 1;
 
   constructor(private readonly toolchain: ToolchainLocation) {}
@@ -79,6 +102,20 @@ export class BuildClient {
     const copies = resources.map((resource) => ({ path: resource.path, bytes: resource.bytes.slice(0) }));
     this.send({ type: "build", buildId, project, resources: copies }, copies.map((resource) => resource.bytes));
     return { buildId, result };
+  }
+
+  async prepareEnvironment(
+    target: EnvironmentTarget,
+    libraryFiles: File[],
+    onProgress: (step: string, detail: string) => void,
+  ): Promise<{ summary: EnvironmentSummary; durationMs: number }> {
+    await this.start();
+    const requestId = this.nextBuildId++;
+    const result = new Promise<{ summary: EnvironmentSummary; durationMs: number }>((resolve, reject) => {
+      this.environments.set(requestId, { resolve, reject, onProgress });
+    });
+    this.send({ type: "prepare-environment", requestId, target, libraryFiles });
+    return result;
   }
 
   cancel(buildId: number): void {
@@ -167,6 +204,21 @@ export class BuildClient {
         const build = this.pending.get(event.buildId);
         this.pending.delete(event.buildId);
         build?.reject(new Error(event.message));
+        return;
+      }
+      case "environment-progress":
+        this.environments.get(event.requestId)?.onProgress(event.step, event.detail);
+        return;
+      case "environment-ready": {
+        const pending = this.environments.get(event.requestId);
+        this.environments.delete(event.requestId);
+        pending?.resolve({ summary: event.summary, durationMs: event.durationMs });
+        return;
+      }
+      case "environment-failed": {
+        const pending = this.environments.get(event.requestId);
+        this.environments.delete(event.requestId);
+        pending?.reject(new EnvironmentError(event.message, event.missingLibraries));
         return;
       }
       case "ready":
