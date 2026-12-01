@@ -1,0 +1,25 @@
+[package]
+name = "modulus-browser-bridge"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+js-sys = "0.3"
+modulus-build-validator = { path = "../build-validator" }
+modulus-core = { path = "../core" }
+modulus-java-toolchain = { path = "../java-toolchain" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wasm-bindgen = "=0.2.129"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
