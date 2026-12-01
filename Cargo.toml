@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/archive", "crates/classfile", "crates/java-toolchain"]
+members = ["crates/archive", "crates/classfile", "crates/fabric-metadata", "crates/java-toolchain"]
 
 [workspace.package]
 edition = "2024"
