@@ -199,6 +199,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "modulus-remapper"
+version = "0.1.0"
+dependencies = [
+ "modulus-archive",
+ "modulus-classfile",
+ "modulus-mappings",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,14 @@
+[package]
+name = "modulus-remapper"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+modulus-archive = { path = "../archive" }
+modulus-classfile = { path = "../classfile" }
+modulus-mappings = { path = "../mappings" }
+
+[lints]
+workspace = true
