@@ -92,6 +92,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "modulus-build-validator"
+version = "0.1.0"
+dependencies = [
+ "modulus-archive",
+ "modulus-classfile",
+ "modulus-fabric-metadata",
+ "modulus-jar-builder",
+]
+
+[[package]]
 name = "modulus-classfile"
 version = "0.1.0"
 
@@ -101,6 +111,13 @@ version = "0.1.0"
 dependencies = [
  "modulus-archive",
  "serde_json",
+]
+
+[[package]]
+name = "modulus-jar-builder"
+version = "0.1.0"
+dependencies = [
+ "modulus-archive",
 ]
 
 [[package]]
