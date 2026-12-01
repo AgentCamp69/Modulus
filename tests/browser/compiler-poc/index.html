@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>MODULUS compiler proof of concept</title>
+<pre id="log"></pre>
+<script type="module">
+import { scenarios, check } from "./scenarios.js";
+
+const log = document.getElementById("log");
+const worker = new Worker(new URL("./compiler.worker.js", import.meta.url), { type: "module" });
+let nextId = 0;
+const pending = new Map();
+worker.onmessage = ({ data }) => {
+  const { resolve, reject } = pending.get(data.id);
+  pending.delete(data.id);
+  data.ok ? resolve(data.value) : reject(new Error(data.error));
+};
+const run = (scenario) => new Promise((resolve, reject) => {
+  const id = nextId++;
+  pending.set(id, { resolve, reject });
+  worker.postMessage({ id, release: scenario.release, sources: scenario.sources });
+});
+
+let ticks = 0;
+const heartbeat = setInterval(() => ticks++, 50);
+
+window.modulusResult = (async () => {
+  const report = { userAgent: navigator.userAgent, crossOriginIsolated, scenarios: [] };
+  for (const scenario of scenarios) {
+    try {
+      const result = await run(scenario);
+      const problems = check(scenario, result);
+      report.scenarios.push({ name: scenario.name, passed: problems.length === 0, problems, result });
+    } catch (error) {
+      report.scenarios.push({ name: scenario.name, passed: false, problems: [String(error.message)] });
+    }
+    log.textContent = JSON.stringify(report, null, 2);
+  }
+  clearInterval(heartbeat);
+  report.mainThreadTicks = ticks;
+  if (crossOriginIsolated && performance.measureUserAgentSpecificMemory) {
+    report.memoryBytes = (await performance.measureUserAgentSpecificMemory()).bytes;
+  }
+  report.passed = report.scenarios.every((s) => s.passed);
+  log.textContent = JSON.stringify(report, null, 2);
+  return report;
+})();
+</script>
