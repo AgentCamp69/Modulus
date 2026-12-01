@@ -1,0 +1,42 @@
+pluginManagement {
+    repositories {
+        maven { url = uri("https://teavm.org/maven/repository") }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+def upstream = file("../../third_party/teavm-javac")
+
+dependencyResolutionManagement {
+    repositories {
+        maven { url = uri("https://teavm.org/maven/repository") }
+        mavenCentral()
+    }
+    versionCatalogs {
+        libs {
+            from(files(new File(upstream, "gradle/libs.versions.toml")))
+        }
+    }
+}
+
+rootProject.name = "modulus-compiler"
+
+include "javac", "worker", "upstream"
+project(":javac").projectDir = new File(upstream, "javac")
+project(":worker").projectDir = new File(upstream, "worker")
+project(":upstream").projectDir = new File(upstream, "compiler")
+
+gradle.allprojects {
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = "UTF-8"
+    }
+}
+
+gradle.afterProject {
+    def java = extensions.findByType(JavaPluginExtension)
+    if (java != null) {
+        java.sourceCompatibility = JavaVersion.VERSION_25
+        java.targetCompatibility = JavaVersion.VERSION_25
+    }
+}

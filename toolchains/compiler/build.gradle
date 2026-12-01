@@ -1,0 +1,60 @@
+plugins {
+    id "java"
+    alias libs.plugins.teavm
+}
+
+sourceSets {
+    platformTool
+}
+
+dependencies {
+    implementation project(":javac")
+    implementation project(":upstream")
+    platformToolImplementation libs.asm.core
+}
+
+compileJava {
+    options.compilerArgs.addAll("--limit-modules", "java.base")
+}
+
+teavm {
+    all {
+        mainClass = "dev.modulus.compiler.CompilerModule"
+    }
+    wasmGC {
+        targetFileName = "modulus-javac.wasm"
+        outOfProcess = true
+        processMemory = 4096
+        modularRuntime = true
+        obfuscated = true
+        optimization = org.teavm.gradle.api.OptimizationLevel.BALANCED
+    }
+}
+
+def platformOutputDir = layout.buildDirectory.dir("platform")
+
+def platformTasks = [21, 25].collect { release ->
+    tasks.register("generatePlatform${release}", JavaExec) {
+        def targetJdk = javaToolchains.launcherFor {
+            languageVersion = JavaLanguageVersion.of(release)
+        }
+        def output = platformOutputDir.map { it.file("jdk${release}-platform.zip") }
+        classpath = sourceSets.platformTool.runtimeClasspath
+        mainClass = "dev.modulus.platform.PlatformStubGenerator"
+        inputs.property("release", release)
+        outputs.file output
+        argumentProviders.add({
+            [targetJdk.get().metadata.installationPath.asFile.absolutePath,
+             output.get().asFile.absolutePath] as List<String>
+        } as CommandLineArgumentProvider)
+    }
+}
+
+tasks.register("stageToolchain", Sync) {
+    dependsOn platformTasks
+    from(tasks.named("generateWasmGC")) {
+        include "modulus-javac.wasm", "modulus-javac.wasm-runtime.js"
+    }
+    from platformOutputDir
+    into file("../../apps/web/public/toolchain")
+}
