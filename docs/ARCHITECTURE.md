@@ -42,7 +42,10 @@ The first backend is OpenJDK javac compiled by TeaVM (see `COMPILER_RESEARCH.md`
 | `build-validator` | implemented | Independent validation of a finished JAR: structure, manifest, metadata, entrypoint types, class versions |
 | `core` | implemented; integration-tested with a host `javac` backend | Staged build orchestration, progress, cooperative cancellation, structured failures |
 | `browser-bridge` | implemented; tested in Chromium | wasm-bindgen engine, `TeaVmJavac` backend over the `JavacHost` import |
-| mappings, remapper, dependency resolver, mixin support, project parser, virtual filesystem | not started | |
+| `mappings` | implemented; merges real 1.21.1 and 1.21.11 intermediary, Yarn and Mojang mappings | Tiny v2 and ProGuard parsing, multi-namespace tree, merging, descriptor and signature remapping |
+| `remapper` | implemented; full client JARs round-trip official → named → official exactly | Structural class and JAR remapping with hierarchy-aware members, lambdas, attributes, annotations, API stubs |
+| `resolver` | implemented; resolves the real Fabric API graph | Sans-IO Maven resolution, POM inheritance, conflict reporting, SHA-1/SHA-256 checks |
+| mixin support, project parser, build cache, development environment | not started | see `RUST_MIGRATION.md` |
 
 Crates are added when they have working code, not as empty placeholders.
 
