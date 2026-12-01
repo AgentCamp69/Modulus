@@ -1,0 +1,11 @@
+/target/
+node_modules/
+dist/
+build/
+.gradle/
+*.log
+/apps/web/public/toolchain/
+/toolchains/compiler/out/
+/tests/fixtures/cache/
+.env
+.DS_Store
