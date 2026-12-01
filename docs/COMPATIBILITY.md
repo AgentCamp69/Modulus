@@ -37,6 +37,8 @@ Libraries are matched by content hash, so any folder layout works. Matched files
 - Independent JAR validation, including a check that no development-only Minecraft class name remains in a 1.21.x JAR.
 - Library import: without it, preparation fails and lists each missing library (46 for 1.21.1, 50 for 1.21.11 and 26.1.2); after it, a second preparation with no files succeeds from the OPFS cache.
 
+- **Real Fabric load, 1.21.1** (run by the operator after accepting the EULA, 2026-12-01): the browser-built JAR loaded in a Fabric 0.20.1 dedicated server with Fabric API 0.116.18+1.21.1. The entrypoint ran and used remapped Minecraft APIs (`MODULUS item minecraft:diamond x3 (max 64)`), the Mixin injected into `MinecraftServer.loadLevel` through the rewritten `method_3735` selector, the Fabric API `SERVER_STARTED` callback ran, the server reached `Done` and stopped with exit code 0, and no Mixin or entrypoint errors were logged.
+
 ### Partially verified
 
 - Mixin remapping: verified for `@Mixin` class literals and `@Inject(method = "name")`. `@At(target = …)`, `@Accessor`, `@Invoker`, `@Shadow` resolution through the target, MixinExtras injectors and `targets = "…"` strings are implemented but not yet covered by a built-and-loaded test mod.
@@ -53,4 +55,4 @@ Libraries are matched by content hash, so any folder layout works. Matched files
 
 ### Blocked
 
-- Loading the built JARs in a real Fabric server. The harness (`tests/fabric-load/run-server.mjs`) is ready and downloads everything it needs, but it only starts the server after the operator accepts the Minecraft EULA themselves.
+- Real Fabric load for 1.21.11 and 26.1.2: the harness and the browser-built JARs are ready; the runs wait for the operator.

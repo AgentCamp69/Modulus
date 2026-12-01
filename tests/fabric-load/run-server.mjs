@@ -131,7 +131,7 @@ async function main() {
   const fabricApi = `fabric-api-${settings["fabric-api"]}.jar`;
   await fabricMaven(`net/fabricmc/fabric-api/fabric-api/${settings["fabric-api"]}/${fabricApi}`, join(mods, fabricApi));
   for (const mod of settings.mods) await copyFile(mod, join(mods, basename(mod)));
-  await writeFile(join(directory, "server.properties"), "online-mode=false\nlevel-type=minecraft\\:flat\nspawn-protection=0\nmax-players=1\nview-distance=4\nsimulation-distance=4\n");
+  await writeFile(join(directory, "server.properties"), "online-mode=false\nspawn-protection=0\nmax-players=1\nview-distance=4\nsimulation-distance=4\n");
 
   await requireEulaAcceptance(directory, settings.acceptedByFlag === true);
 
