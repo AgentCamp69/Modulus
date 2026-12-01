@@ -15,6 +15,7 @@ modulus-remapper = { path = "../remapper" }
 [dev-dependencies]
 modulus-archive = { path = "../archive" }
 modulus-environment = { path = "../environment" }
+modulus-project = { path = "../project" }
 modulus-resolver = { path = "../resolver" }
 
 [lints]

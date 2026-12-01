@@ -246,6 +246,7 @@ fn build_for(minecraft: &str, fabric_api_version: &str, mappings: NamedMappings,
     let output = artifacts().join("built-mods");
     std::fs::create_dir_all(&output).unwrap_or_else(|e| panic!("{e}"));
     std::fs::write(output.join(format!("modulus-example-{minecraft}.jar")), &artifact.jar).unwrap_or_else(|e| panic!("{e}"));
+    build_template(minecraft, release, &environment, fabric_api_version);
     if environment.output.is_some() {
         let obfuscated_members: Vec<String> = [&main, &mixin]
             .iter()
@@ -271,6 +272,31 @@ fn build_for(minecraft: &str, fabric_api_version: &str, mappings: NamedMappings,
     } else {
         assert!(referenced.contains(&"net/minecraft/world/item/ItemStack"));
     }
+}
+
+fn build_template(minecraft: &str, release: JavaRelease, environment: &modulus_environment::DevelopmentEnvironment, fabric_api: &str) {
+    use modulus_project::{FabricSection, LayoutSection, MinecraftSection, ProjectConfig, ProjectSection, analyze, create_template};
+    let config = ProjectConfig {
+        project: ProjectSection { name: "Template Check".into(), mod_id: "template_check".into(), version: "1.0.0".into(), package: "dev.modulus.template".into() },
+        minecraft: MinecraftSection { version: minecraft.into(), java: release.number(), yarn: None },
+        fabric: FabricSection { loader: "0.20.1".into(), api: fabric_api.into() },
+        layout: LayoutSection::default(),
+    };
+    let layout = analyze(&create_template(&config).unwrap_or_else(|e| panic!("{e}"))).unwrap_or_else(|e| panic!("{e}"));
+    let request = BuildRequest {
+        mod_id: layout.config.project.mod_id.clone(),
+        release,
+        sources: layout.sources.iter().map(|s| SourceUnit { path: s.path.clone(), text: s.text.clone() }).collect(),
+        resources: layout.resources.iter().map(|r| Resource { path: r.path.clone(), bytes: r.bytes.clone() }).collect(),
+        class_path: environment.class_path.clone(),
+        manifest_attributes: Vec::new(),
+        debug_info: true,
+        parameter_names: true,
+        output_mapping: environment.output.clone(),
+    };
+    let mut compiler = HostJavac::locate(&format!("template-{minecraft}"));
+    let artifact = run_build(&mut compiler, &request, &mut SilentMonitor).unwrap_or_else(|failure| panic!("template: {failure}: {failure:?}"));
+    println!("{minecraft}: generated template built ({} bytes, classes {:?})", artifact.jar.len(), artifact.classes);
 }
 
 #[test]
