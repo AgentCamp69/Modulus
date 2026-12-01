@@ -87,6 +87,7 @@ fn example_mod(identifier: &str) -> String {
     format!(
         r#"package com.example.modulus;
 
+import com.example.modulus.mixin.MinecraftServerAccessor;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -112,6 +113,8 @@ public final class ExampleMod implements ModInitializer {{
         ItemStack stack = new ItemStack(Items.DIAMOND, 3);
         LOGGER.info("MODULUS item {{}} x{{}} (max {{}})", BuiltInRegistries.ITEM.getKey(stack.getItem()), stack.getCount(), stack.getMaxStackSize());
         LOGGER.info("MODULUS server started: version {{}}, motd {{}}, players {{}}", server.getServerVersion(), server.getMotd(), server.getPlayerCount());
+        MinecraftServerAccessor accessor = (MinecraftServerAccessor) server;
+        LOGGER.info("MODULUS accessor motd {{}}, invoker haveTime {{}}", accessor.modulus$getMotd(), accessor.modulus$haveTime());
     }}
 }}
 "#
@@ -121,18 +124,52 @@ public final class ExampleMod implements ModInitializer {{
 const MIXIN: &str = r#"package com.example.modulus.mixin;
 
 import com.example.modulus.ExampleMod;
+import java.util.function.BooleanSupplier;
 import net.minecraft.server.MinecraftServer;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(MinecraftServer.class)
 public abstract class MinecraftServerMixin {
+    @Shadow
+    private int tickCount;
+
+    @Unique
+    private boolean modulus$reportedTick;
+
     @Inject(method = "loadLevel", at = @At("HEAD"))
     private void modulus$beforeLoadLevel(CallbackInfo info) {
         ExampleMod.LOGGER.info("MODULUS mixin applied: MinecraftServer.loadLevel");
     }
+
+    @Inject(method = "tickServer", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/MinecraftServer;tickChildren(Ljava/util/function/BooleanSupplier;)V"))
+    private void modulus$beforeTickChildren(BooleanSupplier hasTimeLeft, CallbackInfo info) {
+        if (!modulus$reportedTick) {
+            modulus$reportedTick = true;
+            ExampleMod.LOGGER.info("MODULUS at-target tickChildren reached, shadow tickCount {}", tickCount);
+        }
+    }
+}
+"#;
+
+const ACCESSOR: &str = r#"package com.example.modulus.mixin;
+
+import net.minecraft.server.MinecraftServer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Accessor;
+import org.spongepowered.asm.mixin.gen.Invoker;
+
+@Mixin(MinecraftServer.class)
+public interface MinecraftServerAccessor {
+    @Accessor("motd")
+    String modulus$getMotd();
+
+    @Invoker("haveTime")
+    boolean modulus$haveTime();
 }
 "#;
 
@@ -143,7 +180,7 @@ fn resources(java: u16, minecraft: &str) -> Vec<Resource> {
 "depends": {{"fabricloader": ">=0.16.0", "fabric-api": "*", "minecraft": "{minecraft}", "java": ">={java}"}}}}"#
     );
     let mixins = format!(
-        r#"{{"required": true, "package": "com.example.modulus.mixin", "compatibilityLevel": "JAVA_{java}", "mixins": ["MinecraftServerMixin"], "injectors": {{"defaultRequire": 1}}}}"#
+        r#"{{"required": true, "package": "com.example.modulus.mixin", "compatibilityLevel": "JAVA_{java}", "mixins": ["MinecraftServerMixin", "MinecraftServerAccessor"], "injectors": {{"defaultRequire": 1}}}}"#
     );
     vec![
         Resource { path: "fabric.mod.json".into(), bytes: metadata.into_bytes() },
@@ -215,6 +252,7 @@ fn build_for(minecraft: &str, fabric_api_version: &str, mappings: NamedMappings,
         sources: vec![
             SourceUnit { path: "com/example/modulus/ExampleMod.java".into(), text: example_mod(identifier) },
             SourceUnit { path: "com/example/modulus/mixin/MinecraftServerMixin.java".into(), text: MIXIN.into() },
+            SourceUnit { path: "com/example/modulus/mixin/MinecraftServerAccessor.java".into(), text: ACCESSOR.into() },
         ],
         resources: resources(report.java_release, minecraft),
         class_path: environment.class_path.clone(),
@@ -243,6 +281,30 @@ fn build_for(minecraft: &str, fabric_api_version: &str, mappings: NamedMappings,
         })
         .collect();
     println!("{minecraft}: mixin selector strings in the output: {strings:?}");
+    let accessor = ClassFile::parse(&read("com/example/modulus/mixin/MinecraftServerAccessor.class")).unwrap_or_else(|e| panic!("{e}"));
+    let accessor_strings: Vec<&str> = accessor
+        .constant_pool
+        .entries()
+        .filter_map(|(_, constant)| match constant {
+            modulus_classfile::Constant::Utf8(text) if text.starts_with("field_") || text.starts_with("method_") => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    let at_targets: Vec<&str> = mixin
+        .constant_pool
+        .entries()
+        .filter_map(|(_, constant)| match constant {
+            modulus_classfile::Constant::Utf8(text) if text.starts_with("Lnet/minecraft/server/MinecraftServer;") => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    let shadow_fields: Vec<String> = mixin.fields.iter().map(|field| format!("{} {}", field.name, field.descriptor)).collect();
+    println!("{minecraft}: accessor/invoker values {accessor_strings:?}; @At targets {at_targets:?}; mixin fields {shadow_fields:?}");
+    if environment.output.is_some() {
+        assert_eq!(accessor_strings.len(), 2, "accessor and invoker values should be remapped");
+        assert!(at_targets.iter().any(|target| target.contains(";method_") && target.ends_with("(Ljava/util/function/BooleanSupplier;)V")));
+        assert!(mixin.fields.iter().any(|field| field.name.starts_with("field_") && field.descriptor == "I"));
+    }
     let output = artifacts().join("built-mods");
     std::fs::create_dir_all(&output).unwrap_or_else(|e| panic!("{e}"));
     std::fs::write(output.join(format!("modulus-example-{minecraft}.jar")), &artifact.jar).unwrap_or_else(|e| panic!("{e}"));

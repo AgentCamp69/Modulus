@@ -5,6 +5,7 @@ export function sampleSources(identifier: string): SourceFile[] {
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import com.example.modulus.mixin.MinecraftServerAccessor;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.${identifier};
 import net.minecraft.server.MinecraftServer;
@@ -28,29 +29,65 @@ public final class ExampleMod implements ModInitializer {
         ItemStack stack = new ItemStack(Items.DIAMOND, 3);
         LOGGER.info("MODULUS item {} x{} (max {})", BuiltInRegistries.ITEM.getKey(stack.getItem()), stack.getCount(), stack.getMaxStackSize());
         LOGGER.info("MODULUS server started: version {}, motd {}, players {}", server.getServerVersion(), server.getMotd(), server.getPlayerCount());
+        MinecraftServerAccessor accessor = (MinecraftServerAccessor) server;
+        LOGGER.info("MODULUS accessor motd {}, invoker haveTime {}", accessor.modulus$getMotd(), accessor.modulus$haveTime());
     }
 }
 `;
   const mixin = `package com.example.modulus.mixin;
 
 import com.example.modulus.ExampleMod;
+import java.util.function.BooleanSupplier;
 import net.minecraft.server.MinecraftServer;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(MinecraftServer.class)
 public abstract class MinecraftServerMixin {
+    @Shadow
+    private int tickCount;
+
+    @Unique
+    private boolean modulus$reportedTick;
+
     @Inject(method = "loadLevel", at = @At("HEAD"))
     private void modulus$beforeLoadLevel(CallbackInfo info) {
         ExampleMod.LOGGER.info("MODULUS mixin applied: MinecraftServer.loadLevel");
     }
+
+    @Inject(method = "tickServer", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/MinecraftServer;tickChildren(Ljava/util/function/BooleanSupplier;)V"))
+    private void modulus$beforeTickChildren(BooleanSupplier hasTimeLeft, CallbackInfo info) {
+        if (!modulus$reportedTick) {
+            modulus$reportedTick = true;
+            ExampleMod.LOGGER.info("MODULUS at-target tickChildren reached, shadow tickCount {}", tickCount);
+        }
+    }
+}
+`;
+  const accessor = `package com.example.modulus.mixin;
+
+import net.minecraft.server.MinecraftServer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Accessor;
+import org.spongepowered.asm.mixin.gen.Invoker;
+
+@Mixin(MinecraftServer.class)
+public interface MinecraftServerAccessor {
+    @Accessor("motd")
+    String modulus$getMotd();
+
+    @Invoker("haveTime")
+    boolean modulus$haveTime();
 }
 `;
   return [
     { path: "com/example/modulus/ExampleMod.java", text: mod },
     { path: "com/example/modulus/mixin/MinecraftServerMixin.java", text: mixin },
+    { path: "com/example/modulus/mixin/MinecraftServerAccessor.java", text: accessor },
   ];
 }
 
@@ -70,7 +107,7 @@ export function sampleResources(minecraft: string, java: number): ResourceFile[]
     required: true,
     package: "com.example.modulus.mixin",
     compatibilityLevel: `JAVA_${java}`,
-    mixins: ["MinecraftServerMixin"],
+    mixins: ["MinecraftServerMixin", "MinecraftServerAccessor"],
     injectors: { defaultRequire: 1 },
   };
   return [

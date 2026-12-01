@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { EnvironmentSummary, ProjectLayout, RequiredLibrary } from "../build/protocol";
 import type { BuildRecord } from "../storage/database";
 import { formatBytes, formatDuration } from "./services";
@@ -143,6 +143,10 @@ function Dependencies({ layout, environment, missingLibraries, busy, onImportLib
 export function BottomPanel(props: BottomPanelProps) {
   const { tab, onTab, problems, log, history, onDownload, onRevealProblem } = props;
   const errors = problems.filter((problem) => problem.severity === "error").length;
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (tab === "output" && body.current) body.current.scrollTop = body.current.scrollHeight;
+  }, [tab, log.length]);
   const tabs: [PanelTab, string, number | null][] = [
     ["problems", "Problems", problems.length || null],
     ["output", "Build output", null],
@@ -159,7 +163,7 @@ export function BottomPanel(props: BottomPanelProps) {
           </button>
         ))}
       </nav>
-      <div className="panel-body">
+      <div className="panel-body" ref={body}>
         {tab === "problems" &&
           (problems.length === 0 ? (
             <div className="muted" style={{ padding: "4px 14px" }}>

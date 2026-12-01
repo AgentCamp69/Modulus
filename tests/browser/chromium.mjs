@@ -154,7 +154,7 @@ function createPage(send, devtools, listeners) {
       await sleep(150);
     }
   };
-  const byText = (selector, text) => `Array.from(document.querySelectorAll(${JSON.stringify(selector)})).find((element) => element.textContent.trim() === ${JSON.stringify(text)} && !element.disabled)`;
+  const byText = (selector, text) => `Array.from(document.querySelectorAll(${JSON.stringify(selector)})).find((element) => (element.textContent.trim() === ${JSON.stringify(text)} || element.firstChild?.textContent?.trim() === ${JSON.stringify(text)}) && !element.disabled)`;
   return {
     send,
     devtools,

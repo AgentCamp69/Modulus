@@ -219,6 +219,7 @@ export function Workspace({ initial, onClose }: WorkspaceProps) {
       setEnvironment(summary);
       setPreparedKey(key);
       setMissing([]);
+      setStatus(`Environment ready · Minecraft ${minecraft.version}`);
       append(`Environment ready in ${formatDuration(durationMs)}: ${summary.minecraftClasses.toLocaleString()} Minecraft classes, ${summary.fabricApi.length} Fabric API modules, ${summary.libraries} libraries (${formatBytes(summary.classpathBytes)})`, "ok");
       return true;
     } catch (error) {
@@ -273,7 +274,7 @@ export function Workspace({ initial, onClose }: WorkspaceProps) {
         append(result.summary.message ?? "Build cancelled");
       } else {
         const errors = found.filter((problem) => problem.severity === "error").length;
-        setStatus(`Build failed at ${result.summary.stage ?? "?"}: ${errors} errors`);
+        setStatus(`Build failed at ${result.summary.stage ?? "?"}: ${errors} ${errors === 1 ? "error" : "errors"}`);
         append(`Build failed at ${result.summary.stage}: ${result.summary.message}`, "error");
         setPanel("problems");
       }
