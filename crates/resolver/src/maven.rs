@@ -27,6 +27,7 @@ pub struct PomRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedArtifact {
     pub coordinate: Coordinate,
+    pub packaging: String,
     pub depth: usize,
     pub requested_by: String,
     pub urls: Vec<String>,
@@ -66,6 +67,7 @@ struct Pending {
 }
 
 struct Effective {
+    packaging: String,
     dependencies: Vec<PomDependency>,
     managed: HashMap<String, String>,
     properties: HashMap<String, String>,
@@ -123,13 +125,19 @@ impl MavenResolver {
                 continue;
             }
             selected.insert(module.clone(), (coordinate.version.clone(), depth));
+            let lookup = self.effective(&coordinate.pom(), 0)?;
+            let packaging = match &lookup {
+                Lookup::Found(effective) => effective.packaging.clone(),
+                _ => "jar".to_owned(),
+            };
             resolution.artifacts.push(ResolvedArtifact {
+                urls: if packaging == "pom" { Vec::new() } else { self.urls(&coordinate) },
                 coordinate: coordinate.clone(),
+                packaging,
                 depth,
                 requested_by: requested_by.clone(),
-                urls: self.urls(&coordinate),
             });
-            let effective = match self.effective(&coordinate.pom(), 0)? {
+            let effective = match lookup {
                 Lookup::Found(effective) => effective,
                 Lookup::Absent => {
                     resolution.missing_poms.push(coordinate.pom());
@@ -220,7 +228,7 @@ impl MavenResolver {
                     Lookup::Needs(missing) => return Ok(Lookup::Needs(missing)),
                 }
             }
-            None => Effective { dependencies: Vec::new(), managed: HashMap::new(), properties: HashMap::new() },
+            None => Effective { packaging: String::new(), dependencies: Vec::new(), managed: HashMap::new(), properties: HashMap::new() },
         };
         let group = pom.group.clone().or_else(|| pom.parent.as_ref().map(|parent| parent.0.clone())).unwrap_or_default();
         let version = pom.version.clone().or_else(|| pom.parent.as_ref().map(|parent| parent.2.clone())).unwrap_or_default();
@@ -254,6 +262,7 @@ impl MavenResolver {
             return Ok(Lookup::Needs(missing));
         }
         effective.dependencies = pom.dependencies.clone();
+        effective.packaging = pom.packaging.clone().unwrap_or_else(|| "jar".to_owned());
         Ok(Lookup::Found(effective))
     }
 }

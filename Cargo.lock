@@ -220,9 +220,11 @@ dependencies = [
  "modulus-archive",
  "modulus-build-validator",
  "modulus-classfile",
+ "modulus-environment",
  "modulus-jar-builder",
  "modulus-java-toolchain",
  "modulus-remapper",
+ "modulus-resolver",
 ]
 
 [[package]]

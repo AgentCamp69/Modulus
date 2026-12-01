@@ -232,27 +232,47 @@ fn check_classes(reader: &ArchiveReader<'_>, expectations: &Expectations<'_>, re
 }
 
 fn referenced_classes(class: &ClassFile) -> Vec<&str> {
+    use modulus_classfile::Constant;
+    let pool = &class.constant_pool;
+    let mut descriptors: Vec<&str> = class.fields.iter().chain(&class.methods).map(|member| member.descriptor.as_str()).collect();
     let mut names = Vec::new();
-    for (_, constant) in class.constant_pool.entries() {
+    for (_, constant) in pool.entries() {
         match constant {
-            modulus_classfile::Constant::Class { name } => {
-                if let Ok(name) = class.constant_pool.utf8(*name) {
-                    names.push(name.trim_start_matches('[').trim_start_matches('L').trim_end_matches(';'));
+            Constant::Class { name } => {
+                if let Ok(name) = pool.utf8(*name) {
+                    if name.starts_with('[') {
+                        descriptors.push(name);
+                    } else {
+                        names.push(name);
+                    }
                 }
             }
-            modulus_classfile::Constant::Utf8(text) if text.contains('L') && text.contains(';') => {
-                let mut rest = text.as_str();
-                while let Some(start) = rest.find('L') {
-                    let after = &rest[start + 1..];
-                    let Some(end) = after.find([';', '<']) else { break };
-                    let candidate = &after[..end];
-                    if candidate.contains('/') && !candidate.contains(['(', ')', ' ', '.']) {
-                        names.push(candidate);
-                    }
-                    rest = &after[end..];
+            Constant::FieldRef { name_and_type, .. }
+            | Constant::MethodRef { name_and_type, .. }
+            | Constant::InterfaceMethodRef { name_and_type, .. }
+            | Constant::InvokeDynamic { name_and_type, .. }
+            | Constant::Dynamic { name_and_type, .. } => {
+                if let Ok(Constant::NameAndType { descriptor, .. }) = pool.get(*name_and_type)
+                    && let Ok(descriptor) = pool.utf8(*descriptor)
+                {
+                    descriptors.push(descriptor);
+                }
+            }
+            Constant::MethodType { descriptor } => {
+                if let Ok(descriptor) = pool.utf8(*descriptor) {
+                    descriptors.push(descriptor);
                 }
             }
             _ => {}
+        }
+    }
+    for descriptor in descriptors {
+        let mut rest = descriptor;
+        while let Some(start) = rest.find('L') {
+            let after = &rest[start + 1..];
+            let Some(end) = after.find(';') else { break };
+            names.push(&after[..end]);
+            rest = &after[end + 1..];
         }
     }
     names
