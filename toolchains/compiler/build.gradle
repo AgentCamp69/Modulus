@@ -5,21 +5,26 @@ plugins {
 
 sourceSets {
     platformTool
+    hostTest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
 }
 
 dependencies {
     implementation project(":javac")
     implementation project(":upstream")
     platformToolImplementation libs.asm.core
+    hostTestImplementation project(":javac")
 }
 
-compileJava {
+[compileJava, compileHostTestJava]*.configure {
     options.compilerArgs.addAll("--limit-modules", "java.base")
 }
 
 teavm {
     all {
-        mainClass = "dev.modulus.compiler.CompilerModule"
+        mainClass = "dev.modulus.compiler.wasm.CompilerModule"
     }
     wasmGC {
         targetFileName = "modulus-javac.wasm"
@@ -48,6 +53,20 @@ def platformTasks = [21, 25].collect { release ->
              output.get().asFile.absolutePath] as List<String>
         } as CommandLineArgumentProvider)
     }
+}
+
+def hostChecks = [21, 25].collect { release ->
+    tasks.register("hostCheck${release}", JavaExec) {
+        dependsOn "generatePlatform${release}"
+        classpath = sourceSets.hostTest.runtimeClasspath
+        mainClass = "dev.modulus.compiler.HostCompilerCheck"
+        jvmArgs "--limit-modules", "java.base"
+        args platformOutputDir.get().file("jdk${release}-platform.zip").asFile.absolutePath, "${release}"
+    }
+}
+
+tasks.register("hostCheck") {
+    dependsOn hostChecks
 }
 
 tasks.register("stageToolchain", Sync) {
