@@ -1,10 +1,13 @@
 mod constant_pool;
 mod error;
 mod mutf8;
+mod raw;
 mod reader;
 
 pub use constant_pool::{Constant, ConstantPool};
 pub use error::ClassFileError;
+pub use mutf8::encode as encode_modified_utf8;
+pub use raw::{RawAttribute, RawClass, RawMember};
 
 use reader::Reader;
 

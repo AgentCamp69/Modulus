@@ -11,6 +11,7 @@ pub enum ClassFileError {
     InvalidModifiedUtf8,
     UnknownElementValueTag(u8),
     TrailingBytes { offset: usize },
+    TooLarge(&'static str),
 }
 
 impl fmt::Display for ClassFileError {
@@ -29,6 +30,7 @@ impl fmt::Display for ClassFileError {
             Self::InvalidModifiedUtf8 => f.write_str("invalid modified UTF-8 string"),
             Self::UnknownElementValueTag(tag) => write!(f, "unknown annotation element tag {tag:#04x}"),
             Self::TrailingBytes { offset } => write!(f, "unexpected data after class end at byte {offset}"),
+            Self::TooLarge(what) => write!(f, "{what} exceeds the class file format limit"),
         }
     }
 }

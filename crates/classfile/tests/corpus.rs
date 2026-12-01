@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use modulus_classfile::ClassFile;
+use modulus_classfile::{ClassFile, RawClass};
 
 fn collect_classes(directory: &Path, into: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(directory) else {
@@ -27,7 +27,14 @@ fn parses_every_class_in_corpus() {
         .iter()
         .filter_map(|path| {
             let bytes = std::fs::read(path).ok()?;
-            ClassFile::parse(&bytes).err().map(|error| format!("{}: {error}", path.display()))
+            if let Err(error) = ClassFile::parse(&bytes) {
+                return Some(format!("{}: {error}", path.display()));
+            }
+            match RawClass::parse(&bytes).and_then(|raw| raw.to_bytes()) {
+                Ok(written) if written == bytes => None,
+                Ok(_) => Some(format!("{}: round trip changed bytes", path.display())),
+                Err(error) => Some(format!("{}: raw round trip: {error}", path.display())),
+            }
         })
         .collect();
     assert!(failures.is_empty(), "{} of {} failed:\n{}", failures.len(), classes.len(), failures.join("\n"));

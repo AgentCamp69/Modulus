@@ -25,7 +25,7 @@ pub enum Constant {
     Unusable,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ConstantPool {
     entries: Vec<Constant>,
 }
@@ -97,6 +97,31 @@ impl ConstantPool {
             .enumerate()
             .filter(|(_, constant)| !matches!(constant, Constant::Unusable))
             .map(|(index, constant)| (index as u16, constant))
+    }
+
+    pub fn set(&mut self, index: u16, constant: Constant) -> Result<(), ClassFileError> {
+        let wide = matches!(constant, Constant::Long(_) | Constant::Double(_));
+        match self.entries.get_mut(usize::from(index)) {
+            Some(slot) if !matches!(slot, Constant::Unusable) && !wide && !matches!(slot, Constant::Long(_) | Constant::Double(_)) => {
+                *slot = constant;
+                Ok(())
+            }
+            _ => Err(ClassFileError::BadConstantIndex { index }),
+        }
+    }
+
+    pub fn push(&mut self, constant: Constant) -> Result<u16, ClassFileError> {
+        let wide = matches!(constant, Constant::Long(_) | Constant::Double(_));
+        let index = u16::try_from(self.entries.len()).map_err(|_| ClassFileError::TooLarge("constant pool"))?;
+        let needed = if wide { 2 } else { 1 };
+        if self.entries.len() + needed > usize::from(u16::MAX) {
+            return Err(ClassFileError::TooLarge("constant pool"));
+        }
+        self.entries.push(constant);
+        if wide {
+            self.entries.push(Constant::Unusable);
+        }
+        Ok(index)
     }
 
     pub fn utf8(&self, index: u16) -> Result<&str, ClassFileError> {

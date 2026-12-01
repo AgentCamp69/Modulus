@@ -1,5 +1,24 @@
 use crate::ClassFileError;
 
+pub fn encode(text: &str) -> Vec<u8> {
+    let mut output = Vec::with_capacity(text.len());
+    for unit in text.encode_utf16() {
+        match unit {
+            0x0001..=0x007f => output.push(unit as u8),
+            0x0000 | 0x0080..=0x07ff => {
+                output.push(0xc0 | (unit >> 6) as u8);
+                output.push(0x80 | (unit & 0x3f) as u8);
+            }
+            _ => {
+                output.push(0xe0 | (unit >> 12) as u8);
+                output.push(0x80 | ((unit >> 6) & 0x3f) as u8);
+                output.push(0x80 | (unit & 0x3f) as u8);
+            }
+        }
+    }
+    output
+}
+
 pub(crate) enum Decoded {
     Text(String),
     UnpairedSurrogate,
@@ -69,6 +88,13 @@ mod tests {
     #[test]
     fn flags_unpaired_surrogate() {
         assert!(matches!(super::decode(&[0xed, 0xa0, 0xbd]), Ok(Decoded::UnpairedSurrogate)));
+    }
+
+    #[test]
+    fn encoding_round_trips() {
+        for text in ["java/lang/Object", "\0é", "😀 mixed ✓"] {
+            assert_eq!(decode(&super::encode(text)).ok().as_deref(), Some(text));
+        }
     }
 
     #[test]
