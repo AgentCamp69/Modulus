@@ -45,7 +45,7 @@ Libraries are matched by content hash, so any folder layout works. Matched files
 
 ### Partially verified
 
-- Mixin remapping: verified for `@Mixin` class literals and `@Inject(method = "name")`. `@At(target = …)`, `@Accessor`, `@Invoker`, `@Shadow` resolution through the target, MixinExtras injectors and `targets = "…"` strings are implemented but not yet covered by a built-and-loaded test mod.
+- Mixin remapping: `@Mixin` class literals and `@Inject(method = "name")` are load-tested. `@At(target = …)`, `@Accessor`, `@Invoker`, `@Shadow` and `@Unique` are built and checked against Fabric's intermediary file (1.21.1: `tickCount`→`field_4572`, `motd`→`field_4564`, `haveTime`→`method_3866`, `tickChildren`→`method_3813`); not yet load-tested. MixinExtras injectors and `targets = "…"` strings are untested.
 - Yarn mappings: merged and checked natively; no mod has been built against Yarn names yet.
 
 ### Not implemented
