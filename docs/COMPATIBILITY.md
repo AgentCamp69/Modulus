@@ -41,6 +41,7 @@ Libraries are matched by content hash, so any folder layout works. Matched files
 - **Real Fabric load, 1.21.11** (run by the operator, 2026-12-01): the browser-built JAR loaded in Fabric 0.20.1 with Fabric API 0.141.6+1.21.11. All three expectations fired (`MODULUS item minecraft:diamond x3 (max 64)`, the `MinecraftServer.loadLevel` Mixin, the `SERVER_STARTED` callback), the server reached `Done` and exited with code 0, and nothing else was logged at ERROR level. This run used the harness without the flat-world setting.
 - **Real Fabric load, 26.1.2** (run by the operator, 2026-12-01, revised sample mod): the browser-built Java 25 JAR, compiled against Mojang names and shipped without remapping, loaded in Fabric 0.20.1 with Fabric API 0.155.3+26.1.2. All four expectations fired (`MODULUS registry lookup minecraft:diamond`, the `MinecraftServer.loadLevel` Mixin, `MODULUS item minecraft:diamond x3 (max 64)`, the `SERVER_STARTED` callback), the server reached `Done` and exited with code 0, nothing was logged at ERROR level. An earlier run with the first sample failed inside the mod: Minecraft 26.1 throws `Components not bound yet` when an `ItemStack` is built during initialization; the JAR itself linked correctly.
 - **Real Fabric load, 1.21.1, revised sample** (run by the operator, 2026-12-01): all four expectations fired (`MODULUS registry lookup minecraft:diamond`, the `MinecraftServer.loadLevel` Mixin, `MODULUS item minecraft:diamond x3 (max 64)`, the `SERVER_STARTED` callback), the server reached `Done` and exited with code 0, nothing was logged at ERROR level.
+- **Real Fabric load, 1.21.11, revised sample** (run by the operator, 2026-12-01): all four expectations fired, the server reached `Done` and exited with code 0, nothing was logged at ERROR level.
 
 ### Partially verified
 
@@ -58,4 +59,19 @@ Libraries are matched by content hash, so any folder layout works. Matched files
 
 ### Blocked
 
-- Real Fabric load for 1.21.11 with the revised sample mod (registry lookup at initialization, `ItemStack` in the `SERVER_STARTED` callback): the rebuilt browser JAR waits for the operator to rerun the load test. The earlier 1.21.11 result above used the previous version of the sample.
+Nothing is blocked.
+
+## Phase 3 acceptance
+
+All eight criteria are met, with the same sample mod (named Minecraft classes, a Fabric API event and a Mixin) built in Chromium for each target:
+
+| Criterion | 1.21.1 | 1.21.11 | 26.1.2 |
+|---|---|---|---|
+| Select a Minecraft version | verified | verified | verified |
+| Resolve compatible Fabric dependencies | verified | verified | verified |
+| Download and validate mappings | verified | verified | not applicable (unobfuscated) |
+| Compile Java using named Minecraft classes | verified | verified | verified |
+| Produce correctly remapped bytecode | verified (intermediary) | verified (intermediary) | verified (no remap needed) |
+| Generate a valid Fabric JAR | verified | verified | verified |
+| Pass independent JAR validation | verified | verified | verified |
+| Load in a real Fabric environment | verified | verified | verified |
