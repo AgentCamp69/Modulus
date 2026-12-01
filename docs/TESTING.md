@@ -65,3 +65,30 @@ The second run serves the page without cross-origin isolation, which exercises c
 ## Core pipeline on the host
 
 `cargo test -p modulus-core` runs the full pipeline with a test-only backend that shells out to a real `javac` (`MODULUS_HOST_JAVAC`, default `/usr/lib/jvm/java-25-openjdk/bin/javac`).
+
+## Minecraft environments
+
+Native, against real artifacts (`MODULUS_MAPPING_ARTIFACTS` must contain the Mojang and Fabric files described in `COMPATIBILITY.md`, plus a `minecraft-libraries` folder in launcher layout):
+
+```
+MODULUS_MAPPING_ARTIFACTS=/path cargo test --release -p modulus-mappings --test real_mappings -- --ignored --nocapture
+MODULUS_MAPPING_ARTIFACTS=/path cargo test --release -p modulus-remapper --test real_remap -- --ignored --nocapture
+MODULUS_MAPPING_ARTIFACTS=/path cargo test --release -p modulus-core --test minecraft -- --ignored --nocapture --test-threads 1
+cargo test -p modulus-resolver --test network -- --ignored
+```
+
+The last two download from Fabric Maven (cached under `$MODULUS_MAPPING_ARTIFACTS/http-cache`). The `minecraft` test builds the sample mod for 1.21.1, 1.21.11 and 26.1.2 with a host `javac` and fails if an obfuscated member name reaches the output.
+
+In Chromium, with `MODULUS_FIXTURES` containing `minecraft-libraries/` and `minecraft-libraries.json` (a JSON array of relative JAR paths):
+
+```
+MODULUS_SITE=apps/web/dist MODULUS_FIXTURES=/path MODULUS_OUTPUT_DIR=/tmp/mods node tests/browser/run-chromium.mjs 'minecraft-harness.html?minecraft=1.21.1&fabricApi=0.116.18%2B1.21.1&identifier=ResourceLocation&java=21'
+```
+
+## Fabric load test
+
+`tests/fabric-load/run-server.mjs` starts a real Fabric dedicated server with Fabric API and the mod under test, waits for the mod's log lines and `Done (`, then stops the server. It requires the operator to accept the Minecraft EULA (https://aka.ms/MinecraftEULA) by typing the acceptance phrase on a terminal or by passing `--i-accept-the-minecraft-eula` themselves. It never accepts the EULA on its own.
+
+```
+JAVA=/usr/lib/jvm/java-21-openjdk/bin/java node tests/fabric-load/run-server.mjs --minecraft 1.21.1 --loader 0.20.1 --fabric-api 0.116.18+1.21.1 --mod tests/fabric-load/mods/browser-1.21.1.jar --expect "MODULUS mixin applied|MODULUS item|MODULUS server started"
+```

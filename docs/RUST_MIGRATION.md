@@ -64,11 +64,8 @@ Decision: two WebAssembly modules in one dedicated worker, Rust calling Java thr
 
 ## Remaining work, in order
 
-1. Mojang version JSON and Fabric Meta parsing in `resolver`.
-2. Development environment assembly in Rust: select mappings, remap Minecraft and Fabric API to the named namespace as API stubs, build the classpath.
-3. Output remap stage in `core` (named → intermediary for 1.21.x, skipped for 26.1+), plus a validator check for leftover named Minecraft references.
-4. Mixin annotation remapping through `StringValueHook`.
-5. Real Fabric load test.
-6. Build caching, project analysis, storage and UI.
+Done since the audit: Mojang and Fabric Meta parsing (`resolver`), environment assembly (`environment`), the `remap` stage, Mixin annotation remapping, and the browser environment driver. All are Rust except the worker's network and OPFS code.
 
-None of these replace Java code. Each lands with tests before the pipeline uses it.
+1. Real Fabric load test (blocked on the operator accepting the Minecraft EULA).
+2. Access wideners and class tweakers.
+3. Build caching, project analysis, storage and UI.

@@ -1,0 +1,56 @@
+# Compatibility
+
+Status as of 2026-12-01. Every entry is classified as verified, partially verified, not implemented, or blocked. "Verified" means a test in this repository exercised it against real artifacts.
+
+## Targets
+
+| Minecraft | Java | Fabric Loader tested | Fabric API tested | Mappings for authors | Runtime namespace | Output remapping |
+|---|---|---|---|---|---|---|
+| 1.21.1 | 21 | 0.20.1 | 0.116.18+1.21.1 | Mojang official (default), Yarn 1.21.1+build.3 | intermediary | named → intermediary |
+| 1.21.11 | 21 | 0.20.1 | 0.141.6+1.21.11 | Mojang official (default), Yarn 1.21.11+build.6 | intermediary | named → intermediary |
+| 26.1.2 | 25 | 0.20.1 | 0.155.3+26.1.2 | Mojang names (the game ships unobfuscated) | official (Mojang names) | none |
+
+Versions are not hardcoded in the engine: loader releases come from Fabric Meta, Minecraft metadata from Mojang's version manifest, Fabric API from its POM graph. The table lists what the tests used. Facts behind the namespace column: Fabric Meta reports `net.fabricmc:intermediary:0.0.0` for 26.1.x, Mojang publishes no `client_mappings` for 26.1.2, and Fabric's 26.1 announcement states that the new Loom "does not remap Minecraft or mods".
+
+## Where artifacts come from
+
+| Artifact | Source | Browser access | Integrity |
+|---|---|---|---|
+| Version manifest, version JSON | `piston-meta.mojang.com` | CORS allowed | version JSON SHA-1 from the manifest |
+| Client JAR, client mappings | `piston-data.mojang.com` | CORS allowed | SHA-1 from the version JSON |
+| Loader listing | `meta.fabricmc.net` | CORS allowed | HTTPS |
+| Loader, its libraries, intermediary, Yarn, Fabric API | `maven.fabricmc.net` | CORS allowed | SHA-256/SHA-1 from Fabric Meta, or the published `.sha1` |
+| Minecraft libraries (brigadier, DFU, LWJGL, …) | `libraries.minecraft.net` | **no CORS** | imported by the user from a local Minecraft `libraries` folder or Gradle cache, matched against Mojang's SHA-1 list |
+
+Libraries are matched by content hash, so any folder layout works. Matched files are stored in OPFS and restored on later sessions. Mojang's mapping licence forbids redistributing the mappings, so they are downloaded per user from Mojang and never bundled.
+
+## Results
+
+### Verified
+
+- Mapping parsing and merging of the real 1.21.1 and 1.21.11 intermediary, Mojang and Yarn files: no conflicts, no duplicate names, every intermediary class has a Mojang name.
+- Remapping the full 1.21.1 and 1.21.11 client JARs official → named → official with zero differences in names, hierarchy, declarations and references (8,269 and 10,291 classes).
+- Fabric API dependency resolution from POMs (0.116.18: 52 artifacts, `pom`-packaged aggregates skipped), no conflicts.
+- Development environment assembly for all three targets, natively and in Chromium (WebAssembly).
+- Compiling a mod that uses named Minecraft classes, a Fabric API event and a Mixin, for all three targets, with host `javac` and with the in-browser javac.
+- Output remapping for 1.21.x: every Minecraft reference in the built JAR is an intermediary name (`javap` inspection), `@Inject(method = "loadLevel")` becomes `method_3735`, inherited members resolve to the declaring class's intermediary name (`DefaultedRegistry.getKey` → `class_7922.method_10221`).
+- Independent JAR validation, including a check that no development-only Minecraft class name remains in a 1.21.x JAR.
+- Library import: without it, preparation fails and lists each missing library (46 for 1.21.1, 50 for 1.21.11 and 26.1.2); after it, a second preparation with no files succeeds from the OPFS cache.
+
+### Partially verified
+
+- Mixin remapping: verified for `@Mixin` class literals and `@Inject(method = "name")`. `@At(target = …)`, `@Accessor`, `@Invoker`, `@Shadow` resolution through the target, MixinExtras injectors and `targets = "…"` strings are implemented but not yet covered by a built-and-loaded test mod.
+- Yarn mappings: merged and checked natively; no mod has been built against Yarn names yet.
+
+### Not implemented
+
+- Mixin selectors with wildcards or regular expressions (reported as build errors, not skipped).
+- `@Accessor`/`@Invoker` without an explicit value when the target member is renamed (reported as a build error).
+- Refmap generation (not needed for Loom 1.12+ style builds, which this follows).
+- Access wideners and class tweakers.
+- Minecraft versions other than the three above have not been tested.
+- Firefox and Safari.
+
+### Blocked
+
+- Loading the built JARs in a real Fabric server. The harness (`tests/fabric-load/run-server.mjs`) is ready and downloads everything it needs, but it only starts the server after the operator accepts the Minecraft EULA themselves.
