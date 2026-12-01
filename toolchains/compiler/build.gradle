@@ -32,6 +32,7 @@ teavm {
         processMemory = 4096
         modularRuntime = true
         obfuscated = true
+        strict = false
         optimization = org.teavm.gradle.api.OptimizationLevel.BALANCED
     }
 }
@@ -71,7 +72,8 @@ tasks.register("hostCheck") {
 
 tasks.register("stageToolchain", Sync) {
     dependsOn platformTasks
-    from(tasks.named("generateWasmGC")) {
+    dependsOn "buildWasmGC"
+    from(layout.buildDirectory.dir("generated/teavm/wasm-gc")) {
         include "modulus-javac.wasm", "modulus-javac.wasm-runtime.js"
     }
     from platformOutputDir
