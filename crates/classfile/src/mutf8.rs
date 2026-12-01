@@ -1,8 +1,13 @@
 use crate::ClassFileError;
 
-pub(crate) fn decode(bytes: &[u8]) -> Result<String, ClassFileError> {
+pub(crate) enum Decoded {
+    Text(String),
+    UnpairedSurrogate,
+}
+
+pub(crate) fn decode(bytes: &[u8]) -> Result<Decoded, ClassFileError> {
     if bytes.iter().all(|&b| b != 0 && b < 0x80) {
-        return Ok(bytes.iter().map(|&b| char::from(b)).collect());
+        return Ok(Decoded::Text(bytes.iter().map(|&b| char::from(b)).collect()));
     }
     let mut units: Vec<u16> = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -24,7 +29,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<String, ClassFileError> {
         units.push(unit);
         index += width;
     }
-    String::from_utf16(&units).map_err(|_| ClassFileError::InvalidModifiedUtf8)
+    Ok(String::from_utf16(&units).map_or(Decoded::UnpairedSurrogate, Decoded::Text))
 }
 
 fn continuation(bytes: &[u8], index: usize) -> Result<u16, ClassFileError> {
@@ -36,7 +41,14 @@ fn continuation(bytes: &[u8], index: usize) -> Result<u16, ClassFileError> {
 
 #[cfg(test)]
 mod tests {
-    use super::decode;
+    use super::Decoded;
+
+    fn decode(bytes: &[u8]) -> Result<String, ()> {
+        match super::decode(bytes) {
+            Ok(Decoded::Text(text)) => Ok(text),
+            _ => Err(()),
+        }
+    }
 
     #[test]
     fn decodes_ascii() {
@@ -52,6 +64,11 @@ mod tests {
     fn decodes_surrogate_pairs() {
         let emoji = [0xed, 0xa0, 0xbd, 0xed, 0xb8, 0x80];
         assert_eq!(decode(&emoji).ok().as_deref(), Some("😀"));
+    }
+
+    #[test]
+    fn flags_unpaired_surrogate() {
+        assert!(matches!(super::decode(&[0xed, 0xa0, 0xbd]), Ok(Decoded::UnpairedSurrogate)));
     }
 
     #[test]

@@ -5,6 +5,7 @@ use crate::reader::Reader;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Constant {
     Utf8(String),
+    RawUtf8(Vec<u8>),
     Integer(i32),
     Float(f32),
     Long(i64),
@@ -39,7 +40,11 @@ impl ConstantPool {
             let constant = match reader.u8()? {
                 1 => {
                     let length = reader.u16()?;
-                    Constant::Utf8(mutf8::decode(reader.take(usize::from(length))?)?)
+                    let bytes = reader.take(usize::from(length))?;
+                    match mutf8::decode(bytes)? {
+                        mutf8::Decoded::Text(text) => Constant::Utf8(text),
+                        mutf8::Decoded::UnpairedSurrogate => Constant::RawUtf8(bytes.to_vec()),
+                    }
                 }
                 3 => Constant::Integer(reader.u32()? as i32),
                 4 => Constant::Float(f32::from_bits(reader.u32()?)),
