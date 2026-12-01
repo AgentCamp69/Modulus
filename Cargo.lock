@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "modulus-classfile"
 version = "0.1.0"
+
+[[package]]
+name = "modulus-java-toolchain"
+version = "0.1.0"
+dependencies = [
+ "modulus-classfile",
+]
