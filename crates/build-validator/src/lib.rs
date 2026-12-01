@@ -29,6 +29,7 @@ pub struct Expectations<'a> {
     pub java_release: u16,
     pub mod_id: Option<&'a str>,
     pub required_classes: &'a [&'a str],
+    pub forbidden_classes: Option<&'a std::collections::HashSet<String>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -211,6 +212,14 @@ fn check_classes(reader: &ArchiveReader<'_>, expectations: &Expectations<'_>, re
         if class.name != stem {
             report.error(path, format!("declares class {}", class.name));
         }
+        if let Some(forbidden) = expectations.forbidden_classes {
+            let mut leaked: Vec<&str> = referenced_classes(&class).into_iter().filter(|name| forbidden.contains(*name)).collect();
+            leaked.sort_unstable();
+            leaked.dedup();
+            if !leaked.is_empty() {
+                report.error(path, format!("references development-only names that do not exist at runtime: {}", leaked.join(", ")));
+            }
+        }
         if class.version.uses_preview_features() {
             report.error(path, "depends on Java preview features");
         }
@@ -220,4 +229,31 @@ fn check_classes(reader: &ArchiveReader<'_>, expectations: &Expectations<'_>, re
             report.warning(path, format!("class version {} is older than the Java {} target", class.version.major, expectations.java_release));
         }
     }
+}
+
+fn referenced_classes(class: &ClassFile) -> Vec<&str> {
+    let mut names = Vec::new();
+    for (_, constant) in class.constant_pool.entries() {
+        match constant {
+            modulus_classfile::Constant::Class { name } => {
+                if let Ok(name) = class.constant_pool.utf8(*name) {
+                    names.push(name.trim_start_matches('[').trim_start_matches('L').trim_end_matches(';'));
+                }
+            }
+            modulus_classfile::Constant::Utf8(text) if text.contains('L') && text.contains(';') => {
+                let mut rest = text.as_str();
+                while let Some(start) = rest.find('L') {
+                    let after = &rest[start + 1..];
+                    let Some(end) = after.find([';', '<']) else { break };
+                    let candidate = &after[..end];
+                    if candidate.contains('/') && !candidate.contains(['(', ')', ' ', '.']) {
+                        names.push(candidate);
+                    }
+                    rest = &after[end..];
+                }
+            }
+            _ => {}
+        }
+    }
+    names
 }

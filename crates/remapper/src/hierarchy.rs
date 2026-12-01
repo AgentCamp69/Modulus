@@ -25,6 +25,22 @@ impl ClassHierarchy {
         self.parents.insert(name.to_owned(), parents);
     }
 
+    pub fn renamed(&self, remapping: &crate::Remapping) -> Self {
+        let rename = |name: &str| remapping.class(name).unwrap_or(name).to_owned();
+        let parents = self
+            .parents
+            .iter()
+            .map(|(name, parents)| (rename(name), parents.iter().map(|parent| rename(parent)).collect()))
+            .collect();
+        Self { parents }
+    }
+
+    pub fn extend(&mut self, other: &ClassHierarchy) {
+        for (name, parents) in &other.parents {
+            self.parents.entry(name.clone()).or_insert_with(|| parents.clone());
+        }
+    }
+
     pub fn contains(&self, name: &str) -> bool {
         self.parents.contains_key(name)
     }

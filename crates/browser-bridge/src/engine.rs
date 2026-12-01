@@ -142,6 +142,7 @@ impl Engine {
             manifest_attributes: project.manifest,
             debug_info: project.debug_info,
             parameter_names: project.parameter_names,
+            output_mapping: None,
         };
         let outcome = run_build(&mut self.compiler, &request, &mut JsMonitor(monitor));
         let (summary, jar) = match outcome {

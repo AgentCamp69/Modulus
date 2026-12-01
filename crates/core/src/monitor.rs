@@ -3,18 +3,20 @@ pub enum BuildStage {
     Prepare,
     Compile,
     VerifyBytecode,
+    Remap,
     Package,
     Validate,
 }
 
 impl BuildStage {
-    pub const ALL: [BuildStage; 5] = [Self::Prepare, Self::Compile, Self::VerifyBytecode, Self::Package, Self::Validate];
+    pub const ALL: [BuildStage; 6] = [Self::Prepare, Self::Compile, Self::VerifyBytecode, Self::Remap, Self::Package, Self::Validate];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Prepare => "prepare",
             Self::Compile => "compile",
             Self::VerifyBytecode => "verify-bytecode",
+            Self::Remap => "remap",
             Self::Package => "package",
             Self::Validate => "validate",
         }

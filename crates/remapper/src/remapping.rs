@@ -66,6 +66,10 @@ impl Remapping {
         self.classes.len()
     }
 
+    pub fn mapped_classes(&self) -> impl Iterator<Item = &str> {
+        self.classes.keys().map(String::as_str)
+    }
+
     pub(crate) fn declared_field(&self, owner: &str, name: &str, descriptor: &str) -> Option<&str> {
         let candidates = self.fields.get(&(owner.to_owned(), name.to_owned()))?;
         candidates

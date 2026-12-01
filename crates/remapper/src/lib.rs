@@ -11,3 +11,9 @@ pub use hierarchy::ClassHierarchy;
 pub use jar::{ClassOutput, RemappedJar, hierarchy_of, remap_jar, strip_to_api};
 pub use remapping::Remapping;
 pub use resolver::MemberResolver;
+
+#[derive(Debug, Clone)]
+pub struct OutputMapping {
+    pub remapping: std::sync::Arc<Remapping>,
+    pub hierarchy: std::sync::Arc<ClassHierarchy>,
+}

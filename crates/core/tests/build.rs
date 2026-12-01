@@ -65,6 +65,7 @@ fn request(compiler: &mut HostJavac, release: JavaRelease, source: &str, entrypo
         manifest_attributes: vec![("Fabric-Minecraft-Version".into(), "1.21.1".into())],
         debug_info: true,
         parameter_names: true,
+        output_mapping: None,
     }
 }
 

@@ -1,9 +1,12 @@
 use std::fmt;
 
+use std::collections::HashSet;
+
 use modulus_build_validator::{Expectations, Finding, ValidationReport, validate_mod_jar};
+use modulus_remapper::{MemberResolver, OutputMapping, RemapError, remap_class};
 use modulus_jar_builder::{JarBuildError, JarContents};
 use modulus_java_toolchain::{
-    ClassPathArchive, CompileRequest, CompiledFile, CompilerError, Diagnostic, JavaCompiler, JavaRelease,
+    ClassPathArchive, CompileOutput, CompileRequest, CompiledFile, CompilerError, Diagnostic, JavaCompiler, JavaRelease,
     OutputProblem, Severity, SourceUnit, validate_source_path, verify_output,
 };
 
@@ -25,6 +28,7 @@ pub struct BuildRequest {
     pub manifest_attributes: Vec<(String, String)>,
     pub debug_info: bool,
     pub parameter_names: bool,
+    pub output_mapping: Option<OutputMapping>,
 }
 
 #[derive(Debug)]
@@ -42,6 +46,7 @@ pub enum BuildFailure {
     Compiler(CompilerError),
     CompilationErrors { diagnostics: Vec<Diagnostic> },
     InvalidBytecode { problems: Vec<OutputProblem>, diagnostics: Vec<Diagnostic> },
+    Remap(RemapError),
     Packaging(JarBuildError),
     ValidationFailed { findings: Vec<Finding>, diagnostics: Vec<Diagnostic> },
 }
@@ -53,6 +58,7 @@ impl BuildFailure {
             Self::InvalidRequest(_) => BuildStage::Prepare,
             Self::Compiler(_) | Self::CompilationErrors { .. } => BuildStage::Compile,
             Self::InvalidBytecode { .. } => BuildStage::VerifyBytecode,
+            Self::Remap(_) => BuildStage::Remap,
             Self::Packaging(_) => BuildStage::Package,
             Self::ValidationFailed { .. } => BuildStage::Validate,
         }
@@ -70,6 +76,7 @@ impl fmt::Display for BuildFailure {
                 write!(f, "compilation failed with {errors} error(s)")
             }
             Self::InvalidBytecode { problems, .. } => write!(f, "compiler produced invalid bytecode ({} problem(s))", problems.len()),
+            Self::Remap(error) => write!(f, "remapping to the runtime namespace failed: {error}"),
             Self::Packaging(error) => write!(f, "packaging failed: {error}"),
             Self::ValidationFailed { findings, .. } => write!(f, "the built JAR failed validation ({} finding(s))", findings.len()),
         }
@@ -105,14 +112,37 @@ pub fn run_build(
         return Err(BuildFailure::InvalidBytecode { problems, diagnostics: output.diagnostics });
     }
 
+    enter(monitor, BuildStage::Remap)?;
+    let files = match &request.output_mapping {
+        Some(mapping) => {
+            let remapped = remap_outputs(&output.files, mapping).map_err(BuildFailure::Remap)?;
+            let check = CompileOutput { successful: true, diagnostics: Vec::new(), files: remapped };
+            let problems = verify_output(&check, request.release);
+            if !problems.is_empty() {
+                return Err(BuildFailure::InvalidBytecode { problems, diagnostics: output.diagnostics });
+            }
+            check.files
+        }
+        None => output.files,
+    };
+
     enter(monitor, BuildStage::Package)?;
-    let classes: Vec<String> = output.files.iter().map(|file| file.path.clone()).collect();
-    let jar = package(request, output.files).map_err(BuildFailure::Packaging)?;
+    let classes: Vec<String> = files.iter().map(|file| file.path.clone()).collect();
+    let jar = package(request, files).map_err(BuildFailure::Packaging)?;
 
     enter(monitor, BuildStage::Validate)?;
+    let forbidden: Option<HashSet<String>> = request
+        .output_mapping
+        .as_ref()
+        .map(|mapping| mapping.remapping.mapped_classes().map(str::to_owned).collect());
     let validation = validate_mod_jar(
         &jar,
-        &Expectations { java_release: request.release.number(), mod_id: Some(&request.mod_id), required_classes: &[] },
+        &Expectations {
+            java_release: request.release.number(),
+            mod_id: Some(&request.mod_id),
+            required_classes: &[],
+            forbidden_classes: forbidden.as_ref(),
+        },
     );
     let diagnostics = output.diagnostics;
     if !validation.passed() {
@@ -146,6 +176,20 @@ fn check_request(compiler: &dyn JavaCompiler, request: &BuildRequest) -> Result<
         }
     }
     Ok(())
+}
+
+fn remap_outputs(files: &[CompiledFile], mapping: &OutputMapping) -> Result<Vec<CompiledFile>, RemapError> {
+    let mut hierarchy = (*mapping.hierarchy).clone();
+    for file in files {
+        hierarchy.add_class(&file.bytes);
+    }
+    let mut resolver = MemberResolver::new(&mapping.remapping, &hierarchy);
+    let mut remapped = Vec::with_capacity(files.len());
+    for file in files {
+        let class = remap_class(&file.bytes, &mut resolver, None)?;
+        remapped.push(CompiledFile { path: format!("{}.class", class.name), bytes: class.bytes });
+    }
+    Ok(remapped)
 }
 
 fn package(request: &BuildRequest, classes: Vec<CompiledFile>) -> Result<Vec<u8>, JarBuildError> {

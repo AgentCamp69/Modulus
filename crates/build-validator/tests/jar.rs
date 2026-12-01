@@ -30,7 +30,7 @@ fn example_jar(entrypoint: &str, extra: &str) -> Vec<u8> {
 
 fn validate(jar: &[u8], release: u16) -> ValidationReport {
     let required = ["com.example.modulus.ExampleMod"];
-    validate_mod_jar(jar, &Expectations { java_release: release, mod_id: Some("modulus_example"), required_classes: &required })
+    validate_mod_jar(jar, &Expectations { java_release: release, mod_id: Some("modulus_example"), required_classes: &required, forbidden_classes: None })
 }
 
 fn locations(report: &ValidationReport, severity: Severity) -> Vec<String> {
@@ -92,7 +92,7 @@ fn class_versions_are_checked_against_target() {
 #[test]
 fn rejects_wrong_mod_id_and_non_jar_input() {
     let jar = example_jar("com.example.modulus.ExampleMod", "");
-    let report = validate_mod_jar(&jar, &Expectations { java_release: 21, mod_id: Some("other"), required_classes: &[] });
+    let report = validate_mod_jar(&jar, &Expectations { java_release: 21, mod_id: Some("other"), required_classes: &[], forbidden_classes: None });
     assert_eq!(locations(&report, Severity::Error), ["fabric.mod.json: id | is \"modulus_example\", project declares \"other\""]);
     assert!(!validate(b"not a jar", 21).passed());
 }

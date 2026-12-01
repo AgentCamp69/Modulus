@@ -9,6 +9,7 @@ rust-version.workspace = true
 modulus-build-validator = { path = "../build-validator" }
 modulus-jar-builder = { path = "../jar-builder" }
 modulus-java-toolchain = { path = "../java-toolchain" }
+modulus-remapper = { path = "../remapper" }
 
 [dev-dependencies]
 modulus-archive = { path = "../archive" }

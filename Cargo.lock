@@ -221,6 +221,19 @@ dependencies = [
  "modulus-build-validator",
  "modulus-jar-builder",
  "modulus-java-toolchain",
+ "modulus-remapper",
+]
+
+[[package]]
+name = "modulus-environment"
+version = "0.1.0"
+dependencies = [
+ "modulus-archive",
+ "modulus-java-toolchain",
+ "modulus-mappings",
+ "modulus-remapper",
+ "modulus-resolver",
+ "sha1_smol",
 ]
 
 [[package]]
