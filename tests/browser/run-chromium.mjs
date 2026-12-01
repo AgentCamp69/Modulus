@@ -10,7 +10,7 @@ const repository = resolve(here, "../..");
 const mounts = [
   ["/toolchain/", join(repository, "apps/web/public/toolchain")],
   ...(process.env.MODULUS_FIXTURES ? [["/fixtures/", resolve(process.env.MODULUS_FIXTURES)]] : []),
-  ["/", here],
+  ["/", process.env.MODULUS_SITE ? resolve(process.env.MODULUS_SITE) : here],
 ];
 const contentTypes = {
   ".html": "text/html; charset=utf-8",
@@ -37,11 +37,13 @@ function startServer() {
     try {
       if (!file) throw new Error("outside mounts");
       const body = await readFile(file);
+      const isolation = process.env.MODULUS_NO_ISOLATION
+        ? {}
+        : { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
       response.writeHead(200, {
         "Content-Type": contentTypes[extname(file)] ?? "application/octet-stream",
-        "Cross-Origin-Opener-Policy": "same-origin",
-        "Cross-Origin-Embedder-Policy": "require-corp",
         "Cache-Control": "no-store",
+        ...isolation,
       });
       response.end(body);
     } catch {
@@ -100,6 +102,14 @@ function reportPageEvent({ method, params }) {
 
 async function extractOutputs(report, directory) {
   for (const scenario of report?.scenarios ?? []) {
+    if (scenario.jarBase64) {
+      if (directory) {
+        const target = resolve(directory, `${scenario.name}.jar`);
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, Buffer.from(scenario.jarBase64, "base64"));
+      }
+      delete scenario.jarBase64;
+    }
     for (const output of scenario.result?.outputs ?? []) {
       if (directory && output.base64) {
         const target = resolve(directory, scenario.name, output.path);

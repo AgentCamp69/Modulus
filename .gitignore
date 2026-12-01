@@ -9,4 +9,4 @@ build/
 /tests/fixtures/cache/
 .env
 .DS_Store
-/apps/web/public/engine/
+/apps/web/src/engine/generated/
