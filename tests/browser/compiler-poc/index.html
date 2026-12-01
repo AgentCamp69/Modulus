@@ -3,7 +3,8 @@
 <title>MODULUS compiler proof of concept</title>
 <pre id="log"></pre>
 <script type="module">
-import { scenarios, check } from "./scenarios.js";
+const suite = new URLSearchParams(location.search).get("suite") ?? "basic";
+const { scenarios, check } = await import(`./${suite}.scenarios.js`);
 
 const log = document.getElementById("log");
 const worker = new Worker(new URL("./compiler.worker.js", import.meta.url), { type: "module" });
@@ -17,7 +18,7 @@ worker.onmessage = ({ data }) => {
 const run = (scenario) => new Promise((resolve, reject) => {
   const id = nextId++;
   pending.set(id, { resolve, reject });
-  worker.postMessage({ id, release: scenario.release, sources: scenario.sources });
+  worker.postMessage({ id, release: scenario.release, sources: scenario.sources, classPath: scenario.classPath });
 });
 
 let ticks = 0;

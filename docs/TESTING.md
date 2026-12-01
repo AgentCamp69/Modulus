@@ -40,3 +40,11 @@ The runner serves the test pages with cross-origin isolation headers, starts hea
 MODULUS_OUTPUT_DIR=/tmp/poc node tests/browser/run-chromium.mjs compiler-poc/
 java -cp /tmp/poc/java21-valid demo.Main
 ```
+
+The Fabric suite needs real JARs, served from a local directory that is never committed:
+
+```
+MODULUS_FIXTURES=/path/to/jars node tests/browser/run-chromium.mjs 'compiler-poc/?suite=fabric'
+```
+
+The directory must contain `fabric-loader.jar`, `slf4j-api.jar`, `minecraft.jar` and `fabric-lifecycle-events.jar` (see `tests/browser/compiler-poc/fabric.scenarios.js`).

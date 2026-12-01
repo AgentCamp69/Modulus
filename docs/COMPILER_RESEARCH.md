@@ -81,7 +81,17 @@ Headless Chromium 158, Linux x86_64, 16 threads, cross-origin isolated page. Sin
 | Two-file program, first compile (Java 21) | 87 ms |
 | Same program, repeat compile | 18 to 27 ms |
 | Broken file to diagnostics | 10 ms |
-| `measureUserAgentSpecificMemory` after all scenarios | 15.8 MB |
+| `measureUserAgentSpecificMemory` after all scenarios | 15.8 MB (end of run after collection, not peak) |
 | Main-thread heartbeats during the run | 14 at 50 ms intervals, never blocked |
 
-Still required: a Fabric example mod, a mod against the full 1.21.1 classpath, Firefox and Safari.
+Fabric suite (`compiler-poc/?suite=fabric`, needs `MODULUS_FIXTURES`, see `TESTING.md`), real artifacts from a local Loom cache:
+
+| Scenario | Classpath | Classpath load | Compile |
+|---|---|---|---|
+| `ModInitializer` entrypoint with slf4j logger | Fabric Loader 0.19.5 + slf4j: 822 classes, 2.0 MB | 49 ms | 46 ms cold, 9 ms warm |
+| Same entrypoint | plus Minecraft 1.21.11 merged JAR and `fabric-lifecycle-events-v1`: 11,193 classes, 30.8 MB | 735 ms | 8 ms |
+| `@Override onInitialise()` typo | Fabric Loader + slf4j | 48 ms | 9 ms, reports `does.not.override.abstract` and `method.does.not.override.superclass` |
+
+The cached Minecraft JAR uses Mojang's obfuscated names, so this measures classpath scale, not compilation against Minecraft APIs. That needs mapped JARs (Phase 3 and 5). Peak memory during classpath indexing is not measured yet; classpath archives are currently decompressed in full inside the compiler.
+
+Still required: peak memory sampling, compilation against a mapped Minecraft JAR, Firefox and Safari.

@@ -9,6 +9,7 @@ const here = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const repository = resolve(here, "../..");
 const mounts = [
   ["/toolchain/", join(repository, "apps/web/public/toolchain")],
+  ...(process.env.MODULUS_FIXTURES ? [["/fixtures/", resolve(process.env.MODULUS_FIXTURES)]] : []),
   ["/", here],
 ];
 const contentTypes = {

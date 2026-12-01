@@ -23,12 +23,27 @@ function classMajor(bytes) {
   return { magic: view.getUint32(0) >>> 0, major: view.getUint16(6) };
 }
 
-async function compile({ release, sources }) {
+async function addClassPath(compiler, classPath) {
+  let classes = 0;
+  let bytes = 0;
+  for (const { id, url } of classPath) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`classpath ${url}: HTTP ${response.status}`);
+    const archive = new Int8Array(await response.arrayBuffer());
+    bytes += archive.byteLength;
+    classes += compiler.addClassPathArchive(id, archive);
+  }
+  return { classes, bytes };
+}
+
+async function compile({ release, sources, classPath = [] }) {
   const started = performance.now();
   const exports = await compilerInstance();
   const compiler = exports.createCompiler();
   const loaded = performance.now();
   compiler.setPlatform(await platformBytes(release));
+  const platformReady = performance.now();
+  const classPathStats = await addClassPath(compiler, classPath);
   for (const [path, text] of Object.entries(sources)) {
     compiler.putSource(path, text);
   }
@@ -57,9 +72,11 @@ async function compile({ release, sources }) {
     coldSuccessful: coldResult.successful,
     diagnostics,
     outputs,
+    classPath: classPathStats,
     timings: {
       moduleLoadMs: Math.round(loaded - started),
-      platformLoadMs: Math.round(prepared - loaded),
+      platformLoadMs: Math.round(platformReady - loaded),
+      classPathLoadMs: Math.round(prepared - platformReady),
       coldCompileMs: Math.round(coldDone - prepared),
       warmCompileMs: Math.round(warmDone - coldDone),
     },
