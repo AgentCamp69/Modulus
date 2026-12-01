@@ -106,6 +106,16 @@ name = "modulus-classfile"
 version = "0.1.0"
 
 [[package]]
+name = "modulus-core"
+version = "0.1.0"
+dependencies = [
+ "modulus-archive",
+ "modulus-build-validator",
+ "modulus-jar-builder",
+ "modulus-java-toolchain",
+]
+
+[[package]]
 name = "modulus-fabric-metadata"
 version = "0.1.0"
 dependencies = [

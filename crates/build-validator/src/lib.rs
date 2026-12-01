@@ -151,7 +151,7 @@ fn implements(view: &JarView<'_>, class_name: &str, interface: &str) -> Implemen
         if name == interface {
             return Implements::Yes;
         }
-        if !visited.insert(name.clone()) || name == "java/lang/Object" {
+        if !visited.insert(name.clone()) || name.starts_with("java/") {
             continue;
         }
         let Some(class) = view.read(&format!("{name}.class")).and_then(|bytes| ClassFile::parse(&bytes).ok()) else {
