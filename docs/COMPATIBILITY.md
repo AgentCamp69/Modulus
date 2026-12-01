@@ -38,6 +38,7 @@ Libraries are matched by content hash, so any folder layout works. Matched files
 - Library import: without it, preparation fails and lists each missing library (46 for 1.21.1, 50 for 1.21.11 and 26.1.2); after it, a second preparation with no files succeeds from the OPFS cache.
 
 - **Real Fabric load, 1.21.1** (run by the operator after accepting the EULA, 2026-12-01): the browser-built JAR loaded in a Fabric 0.20.1 dedicated server with Fabric API 0.116.18+1.21.1. The entrypoint ran and used remapped Minecraft APIs (`MODULUS item minecraft:diamond x3 (max 64)`), the Mixin injected into `MinecraftServer.loadLevel` through the rewritten `method_3735` selector, the Fabric API `SERVER_STARTED` callback ran, the server reached `Done` and stopped with exit code 0, and no Mixin or entrypoint errors were logged.
+- **Real Fabric load, 1.21.11** (run by the operator, 2026-12-01): the browser-built JAR loaded in Fabric 0.20.1 with Fabric API 0.141.6+1.21.11. All three expectations fired (`MODULUS item minecraft:diamond x3 (max 64)`, the `MinecraftServer.loadLevel` Mixin, the `SERVER_STARTED` callback), the server reached `Done` and exited with code 0, and nothing else was logged at ERROR level. This run used the harness without the flat-world setting.
 
 ### Partially verified
 
@@ -55,4 +56,4 @@ Libraries are matched by content hash, so any folder layout works. Matched files
 
 ### Blocked
 
-- Real Fabric load for 1.21.11 and 26.1.2: the harness and the browser-built JARs are ready; the runs wait for the operator.
+- Real Fabric load for 26.1.2: the harness and the browser-built JAR are ready; the run waits for the operator.
