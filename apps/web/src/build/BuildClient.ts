@@ -127,13 +127,23 @@ export class BuildClient {
     return { buildId, result };
   }
 
+  cancelEnvironment(requestId: number): void {
+    if (!this.environments.has(requestId)) return;
+    if (this.cancelFlag) Atomics.store(new Int32Array(this.cancelFlag), 0, -requestId);
+    setTimeout(() => {
+      if (this.environments.has(requestId)) this.restart(-1);
+    }, this.cancelFlag ? CANCEL_GRACE_MS : 0);
+  }
+
   async prepareEnvironment(
     target: EnvironmentTarget,
     libraryFiles: File[],
     onProgress: (step: string, detail: string) => void,
+    onStarted: (requestId: number) => void = () => {},
   ): Promise<{ summary: EnvironmentSummary; durationMs: number }> {
     await this.start();
     const requestId = this.nextBuildId++;
+    onStarted(requestId);
     const result = new Promise<{ summary: EnvironmentSummary; durationMs: number }>((resolve, reject) => {
       this.environments.set(requestId, { resolve, reject, onProgress });
     });
