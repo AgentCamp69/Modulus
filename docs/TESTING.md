@@ -1,0 +1,42 @@
+# Testing
+
+## Rust
+
+```
+cargo test --workspace
+cargo clippy --workspace --all-targets
+```
+
+The class file corpus test is ignored by default. Point it at any directory tree of `.class` files:
+
+```
+MODULUS_CLASS_CORPUS=/path/to/extracted/classes cargo test -p modulus-classfile --test corpus -- --ignored --nocapture
+```
+
+Corpora used so far: JDK 25 `java.base`, `java.desktop` and `jdk.compiler` (`jimage extract`), the Minecraft 1.21.11 merged JAR, both platform archives, and classes produced by the browser compiler.
+
+## Compiler toolchain
+
+Requires JDK 25 to run Gradle; JDK 21 and JDK 25 installations are located through Gradle toolchains to build the platform archives.
+
+```
+cd toolchains/compiler
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew hostCheck stageToolchain
+```
+
+`hostCheck` runs the compiler session on the JVM for Java 21 and Java 25. `stageToolchain` builds `modulus-javac.wasm`, its runtime and both platform archives into `apps/web/public/toolchain/` (not committed).
+
+## Browser
+
+After `stageToolchain`:
+
+```
+node tests/browser/run-chromium.mjs compiler-poc/
+```
+
+The runner serves the test pages with cross-origin isolation headers, starts headless Chromium (`MODULUS_BROWSER` overrides the binary), and prints the page's JSON report. The exit code is non-zero if any scenario fails. Set `MODULUS_OUTPUT_DIR` to write the class files the browser produced, then run them on real JVMs:
+
+```
+MODULUS_OUTPUT_DIR=/tmp/poc node tests/browser/run-chromium.mjs compiler-poc/
+java -cp /tmp/poc/java21-valid demo.Main
+```
