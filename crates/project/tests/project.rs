@@ -79,3 +79,23 @@ fn names_and_packages() {
     assert!(!is_valid_package("1dev.example"));
     assert!(!is_valid_package("dev.int"));
 }
+
+#[test]
+fn retargets_config_and_metadata() {
+    let mut files = create_template(&config()).unwrap_or_else(|e| panic!("{e}"));
+    let target = modulus_project::Target {
+        minecraft: "26.1.2".into(),
+        java: 25,
+        loader: "0.20.1".into(),
+        fabric_api: "0.155.3+26.1.2".into(),
+        yarn: None,
+    };
+    let updated = modulus_project::retarget(&mut files, &target).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(updated.minecraft.java, 25);
+    assert_eq!(analyze(&files).unwrap_or_else(|e| panic!("{e}")).config.fabric.api, "0.155.3+26.1.2");
+    let metadata: serde_json::Value = serde_json::from_slice(&files["src/main/resources/fabric.mod.json"]).unwrap_or_default();
+    assert_eq!(metadata["depends"]["minecraft"], "~26.1.2");
+    assert_eq!(metadata["depends"]["java"], ">=25");
+    assert_eq!(metadata["depends"]["fabric-api"], "*");
+    assert_eq!(metadata["schemaVersion"], 1);
+}

@@ -280,6 +280,7 @@ dependencies = [
  "modulus-archive",
  "modulus-fabric-metadata",
  "serde",
+ "serde_json",
  "toml",
 ]
 

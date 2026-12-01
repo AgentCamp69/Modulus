@@ -53,6 +53,12 @@ impl ProjectBundle {
         self.files.get(path).cloned()
     }
 
+    pub fn retarget(&mut self, target_json: &str) -> Result<(), JsError> {
+        let target: modulus_project::Target = serde_json::from_str(target_json)?;
+        modulus_project::retarget(&mut self.files, &target).map_err(error)?;
+        Ok(())
+    }
+
     #[wasm_bindgen(js_name = toArchive)]
     pub fn to_archive(&self) -> Result<Vec<u8>, JsError> {
         export_archive(&self.files).map_err(error)
