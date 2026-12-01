@@ -35,14 +35,6 @@ impl LibraryStore {
         Some(sha1)
     }
 
-    pub fn insert_verified(&mut self, sha1: &str, bytes: Arc<[u8]>) -> bool {
-        if sha1_hex(&bytes) != sha1 {
-            return false;
-        }
-        self.by_sha1.insert(sha1.to_owned(), bytes);
-        true
-    }
-
     pub fn get(&self, library: &Library) -> Option<&Arc<[u8]>> {
         match &library.download.checksum {
             Checksum::Sha1(sha1) => self.by_sha1.get(sha1),
@@ -66,11 +58,4 @@ impl LibraryStore {
             .collect()
     }
 
-    pub fn len(&self) -> usize {
-        self.by_sha1.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.by_sha1.is_empty()
-    }
 }

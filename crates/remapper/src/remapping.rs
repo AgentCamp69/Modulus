@@ -9,6 +9,7 @@ pub struct Remapping {
     classes: HashMap<String, String>,
     fields: HashMap<(String, String), Vec<(String, String)>>,
     methods: HashMap<(String, String, String), String>,
+    methods_by_name: HashMap<(String, String), Vec<String>>,
 }
 
 fn resolved(names: &[Option<String>], namespace: usize) -> Option<&str> {
@@ -49,21 +50,17 @@ impl Remapping {
                 }
                 let descriptor = remap_descriptor(&method.descriptor, |n| primary_to_from.get(n).copied()).into_owned();
                 remapping.methods.insert((owner.to_owned(), name.to_owned(), descriptor), mapped.to_owned());
+                let candidates = remapping.methods_by_name.entry((owner.to_owned(), name.to_owned())).or_default();
+                if !candidates.iter().any(|candidate| candidate == mapped) {
+                    candidates.push(mapped.to_owned());
+                }
             }
         }
         Ok(remapping)
     }
 
-    pub fn is_identity(&self) -> bool {
-        self.classes.is_empty() && self.fields.is_empty() && self.methods.is_empty()
-    }
-
     pub fn class(&self, name: &str) -> Option<&str> {
         self.classes.get(name).map(String::as_str)
-    }
-
-    pub fn class_count(&self) -> usize {
-        self.classes.len()
     }
 
     pub fn mapped_classes(&self) -> impl Iterator<Item = &str> {
@@ -77,6 +74,17 @@ impl Remapping {
             .find(|(candidate, _)| candidate == descriptor)
             .or_else(|| if candidates.len() == 1 { candidates.first() } else { None })
             .map(|(_, mapped)| mapped.as_str())
+    }
+
+    pub(crate) fn any_field(&self, owner: &str, name: &str) -> Option<&str> {
+        match self.fields.get(&(owner.to_owned(), name.to_owned()))?.as_slice() {
+            [(_, mapped)] => Some(mapped),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn declared_method_names(&self, owner: &str, name: &str) -> Option<&[String]> {
+        self.methods_by_name.get(&(owner.to_owned(), name.to_owned())).map(Vec::as_slice)
     }
 
     pub(crate) fn declared_method(&self, owner: &str, name: &str, descriptor: &str) -> Option<&str> {

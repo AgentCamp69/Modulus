@@ -21,10 +21,6 @@ impl ClassHierarchy {
         true
     }
 
-    pub fn insert(&mut self, name: &str, parents: Vec<String>) {
-        self.parents.insert(name.to_owned(), parents);
-    }
-
     pub fn renamed(&self, remapping: &crate::Remapping) -> Self {
         let rename = |name: &str| remapping.class(name).unwrap_or(name).to_owned();
         let parents = self
@@ -35,22 +31,13 @@ impl ClassHierarchy {
         Self { parents }
     }
 
-    pub fn extend(&mut self, other: &ClassHierarchy) {
-        for (name, parents) in &other.parents {
-            self.parents.entry(name.clone()).or_insert_with(|| parents.clone());
+    pub fn add_parents(&mut self, name: &str, parents: Vec<String>) {
+        let entry = self.parents.entry(name.to_owned()).or_default();
+        for parent in parents {
+            if !entry.contains(&parent) {
+                entry.push(parent);
+            }
         }
-    }
-
-    pub fn contains(&self, name: &str) -> bool {
-        self.parents.contains_key(name)
-    }
-
-    pub fn len(&self) -> usize {
-        self.parents.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.parents.is_empty()
     }
 
     pub(crate) fn ancestors<'a>(&'a self, start: &'a str) -> impl Iterator<Item = &'a str> + 'a {

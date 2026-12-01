@@ -3,7 +3,8 @@ use std::fmt;
 use std::collections::HashSet;
 
 use modulus_build_validator::{Expectations, Finding, ValidationReport, validate_mod_jar};
-use modulus_remapper::{MemberResolver, OutputMapping, RemapError, remap_class};
+use modulus_classfile::RawClass;
+use modulus_remapper::{MemberResolver, MixinHook, OutputMapping, RemapError, mixin_targets, remap_class};
 use modulus_jar_builder::{JarBuildError, JarContents};
 use modulus_java_toolchain::{
     ClassPathArchive, CompileOutput, CompileRequest, CompiledFile, CompilerError, Diagnostic, JavaCompiler, JavaRelease,
@@ -182,12 +183,25 @@ fn remap_outputs(files: &[CompiledFile], mapping: &OutputMapping) -> Result<Vec<
     let mut hierarchy = (*mapping.hierarchy).clone();
     for file in files {
         hierarchy.add_class(&file.bytes);
+        if let Ok(class) = RawClass::parse(&file.bytes)
+            && let Some(targets) = mixin_targets(&class)
+            && let Ok(name) = class.constant_pool.class_name(class.this_class)
+        {
+            hierarchy.add_parents(name, targets);
+        }
     }
     let mut resolver = MemberResolver::new(&mapping.remapping, &hierarchy);
+    let mut hook = MixinHook::new();
     let mut remapped = Vec::with_capacity(files.len());
+    let mut errors = Vec::new();
     for file in files {
-        let class = remap_class(&file.bytes, &mut resolver, None)?;
+        let class = remap_class(&file.bytes, &mut resolver, Some(&mut hook))?;
+        hook.check_implicit_members(&resolver);
+        errors.extend(hook.take_errors());
         remapped.push(CompiledFile { path: format!("{}.class", class.name), bytes: class.bytes });
+    }
+    if !errors.is_empty() {
+        return Err(RemapError::Malformed { class: "mixin".into(), reason: errors.join("; ") });
     }
     Ok(remapped)
 }

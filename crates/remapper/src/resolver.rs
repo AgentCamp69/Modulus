@@ -66,6 +66,22 @@ impl<'a> MemberResolver<'a> {
         found
     }
 
+    pub fn method_by_name(&self, owner: &str, name: &str) -> Result<Option<String>, Vec<String>> {
+        for class in self.hierarchy.ancestors(owner) {
+            if let Some(candidates) = self.remapping.declared_method_names(class, name) {
+                return match candidates {
+                    [single] => Ok(Some(single.clone())),
+                    many => Err(many.to_vec()),
+                };
+            }
+        }
+        Ok(None)
+    }
+
+    pub fn field_by_name(&self, owner: &str, name: &str) -> Option<String> {
+        self.hierarchy.ancestors(owner).find_map(|class| self.remapping.any_field(class, name)).map(str::to_owned)
+    }
+
     pub fn declared_field(&self, owner: &str, name: &str, descriptor: &str) -> Option<String> {
         self.remapping.declared_field(owner, name, descriptor).map(str::to_owned)
     }

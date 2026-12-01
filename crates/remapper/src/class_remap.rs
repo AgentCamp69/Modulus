@@ -11,6 +11,8 @@ const LAMBDA_METAFACTORY: &str = "java/lang/invoke/LambdaMetafactory";
 pub trait StringValueHook {
     fn prepare(&mut self, class: &RawClass, original_class_names: &HashMap<u16, String>);
 
+    fn resolves_private_members_through_hierarchy(&self) -> bool;
+
     fn remap(&mut self, annotation: &str, element: &str, value: &str, resolver: &mut MemberResolver<'_>) -> Option<String>;
 }
 
@@ -290,11 +292,16 @@ impl Rewriter<'_, '_, '_, '_> {
         let name = self.text(member.name)?;
         let descriptor = self.text(member.descriptor)?;
         let owner = self.this_name.clone();
-        let mapped_name = if is_field {
+        let through_hierarchy = self.hook.as_deref().is_some_and(|hook| hook.resolves_private_members_through_hierarchy());
+        let mapped_name = if is_field && through_hierarchy {
+            self.resolver.field(&owner, &name, &descriptor)
+        } else if is_field {
             self.resolver.declared_field(&owner, &name, &descriptor)
         } else if name.starts_with('<') {
             None
-        } else if member.access & (ACC_PRIVATE | ACC_STATIC) != 0 {
+        } else if member.access & (ACC_PRIVATE | ACC_STATIC) != 0
+            && !self.hook.as_deref().is_some_and(|hook| hook.resolves_private_members_through_hierarchy())
+        {
             self.resolver.declared_method(&owner, &name, &descriptor)
         } else {
             self.resolver.method(&owner, &name, &descriptor)

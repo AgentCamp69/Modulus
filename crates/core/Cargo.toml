@@ -7,6 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 modulus-build-validator = { path = "../build-validator" }
+modulus-classfile = { path = "../classfile" }
 modulus-jar-builder = { path = "../jar-builder" }
 modulus-java-toolchain = { path = "../java-toolchain" }
 modulus-remapper = { path = "../remapper" }

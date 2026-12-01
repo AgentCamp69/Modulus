@@ -219,6 +219,7 @@ version = "0.1.0"
 dependencies = [
  "modulus-archive",
  "modulus-build-validator",
+ "modulus-classfile",
  "modulus-jar-builder",
  "modulus-java-toolchain",
  "modulus-remapper",
