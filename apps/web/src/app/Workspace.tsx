@@ -126,6 +126,12 @@ export function Workspace({ initial, onClose }: WorkspaceProps) {
 
   const readAll = useCallback(async (): Promise<ProjectFile[]> => store.readAll(project.id), [store, project.id]);
 
+  // File dialogs close before their work runs, so a failure (for example a file where a folder already
+  // exists) would vanish silently. Report it in the output log instead.
+  const fileAction = (what: string, path: string, action: () => Promise<void>) => {
+    action().catch((error: unknown) => append(`Couldn't ${what} ${path}: ${errorMessage(error)}`, "error"));
+  };
+
   const analyze = useCallback(async (): Promise<ProjectLayout | null> => {
     try {
       const result = await client.project({ kind: "analyze", files: await readAll() });
@@ -493,7 +499,7 @@ export function Workspace({ initial, onClose }: WorkspaceProps) {
           confirmLabel="Create"
           validate={(value) => pathProblem(value) ?? javaFileProblem(value)}
           onCancel={() => setDialog(null)}
-          onConfirm={async (path) => {
+          onConfirm={(path) => fileAction("create", path, async () => {
             setDialog(null);
             const sources = layout ? `${layout.config.layout.sources}/` : null;
             let text = "";
@@ -506,7 +512,7 @@ export function Workspace({ initial, onClose }: WorkspaceProps) {
             await store.touch(project.id);
             await refreshPaths();
             await openFile(path);
-          }}
+          })}
         />
       )}
       {dialog?.kind === "rename" && (
@@ -517,7 +523,7 @@ export function Workspace({ initial, onClose }: WorkspaceProps) {
           confirmLabel="Rename"
           validate={(value) => (value === dialog.path ? "Enter a different path." : pathProblem(value, dialog.path))}
           onCancel={() => setDialog(null)}
-          onConfirm={async (to) => {
+          onConfirm={(to) => fileAction("rename", dialog.path, async () => {
             const from = dialog.path;
             setDialog(null);
             const text = documents.current?.text(from);
@@ -534,7 +540,7 @@ export function Workspace({ initial, onClose }: WorkspaceProps) {
             await store.touch(project.id);
             await refreshPaths();
             if (from === "modulus.toml" || to === "modulus.toml") await analyze();
-          }}
+          })}
         />
       )}
       {dialog?.kind === "delete" && (
@@ -543,14 +549,14 @@ export function Workspace({ initial, onClose }: WorkspaceProps) {
           message={`Delete ${dialog.path}? This cannot be undone.`}
           confirmLabel="Delete"
           onCancel={() => setDialog(null)}
-          onConfirm={async () => {
+          onConfirm={() => fileAction("delete", dialog.path, async () => {
             const path = dialog.path;
             setDialog(null);
             if (tabs.includes(path)) await closeTab(path, false);
             await storage.current?.remove(path);
             await store.touch(project.id);
             await refreshPaths();
-          }}
+          })}
         />
       )}
     </div>
