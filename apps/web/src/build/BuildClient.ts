@@ -176,6 +176,18 @@ export class BuildClient {
     this.environments.clear();
   }
 
+  private crashed(worker: Worker, message: string): void {
+    if (this.worker !== worker) return; // an old worker that was already replaced
+    worker.terminate();
+    this.worker = null;
+    this.ready = null;
+    const error = new Error(`the compiler worker crashed: ${message}`);
+    for (const build of this.pending.values()) build.reject(error);
+    this.pending.clear();
+    this.lastStage.clear();
+    this.rejectRequests(error);
+  }
+
   private restart(cancelledBuildId: number): void {
     const stage = this.lastStage.get(cancelledBuildId) ?? null;
     this.worker?.terminate();
@@ -200,6 +212,9 @@ export class BuildClient {
       });
       worker.addEventListener("error", (event) => reject(new Error(event.message || "compiler worker failed to start")));
     });
+    // A crash after startup (uncaught error, Wasm trap, out of memory) used to leave every pending build and
+    // request waiting forever. Fail them, and drop the worker so the next request starts a fresh one.
+    worker.addEventListener("error", (event) => this.crashed(worker, event.message || "unknown error"));
     worker.addEventListener("message", (event: MessageEvent<WorkerEvent>) => this.receive(event.data));
     this.send({ type: "init", toolchain: this.toolchain, cancelFlag: this.cancelFlag });
     return ready.then(async (releases) => {
