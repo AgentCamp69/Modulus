@@ -5,6 +5,7 @@ import { Dialog } from "../ui/Dialog";
 import { VERIFIED_TARGETS, gameVersions, targetDetails } from "../versions/fabricVersions";
 import type { GameVersion, TargetDetails } from "../versions/fabricVersions";
 import { errorMessage, useServices } from "./services";
+import { JAVA_RESERVED, isJavaPackage } from "./java";
 
 interface NewProjectDialogProps {
   onCancel: () => void;
@@ -17,18 +18,9 @@ function modIdFrom(name: string): string {
 }
 
 const MOD_ID = /^[a-z][a-z0-9-_]{1,63}$/;
-const PACKAGE = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
-// Reserved words can't be package segments ("com.example.class" doesn't compile).
-const JAVA_RESERVED = new Set([
-  "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue",
-  "default", "do", "double", "else", "enum", "extends", "final", "finally", "float", "for", "goto", "if",
-  "implements", "import", "instanceof", "int", "interface", "long", "native", "new", "package", "private",
-  "protected", "public", "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
-  "throw", "throws", "transient", "try", "void", "volatile", "while", "true", "false", "null", "_",
-]);
-
 function validPackage(name: string): boolean {
-  return PACKAGE.test(name) && name.split(".").every((segment) => !JAVA_RESERVED.has(segment));
+  // isJavaPackage also rejects reserved words ("com.example.class" doesn't compile).
+  return isJavaPackage(name);
 }
 
 function packageSegment(modId: string): string {

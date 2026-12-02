@@ -13,6 +13,7 @@ import type { LogLine, PanelTab, Problem } from "./BottomPanel";
 import { EditorPane } from "./EditorPane";
 import type { Reveal } from "./EditorPane";
 import { loadPreferences, savePreferences } from "./preferences";
+import { isJavaIdentifier } from "./java";
 import { SettingsDialog } from "./SettingsDialog";
 import { Sidebar } from "./Sidebar";
 import type { SearchHit } from "./Sidebar";
@@ -397,6 +398,17 @@ export function Workspace({ initial, onClose }: WorkspaceProps) {
   }, [layout]);
   const latestBuild = history[0];
 
+  // A new .java file in the source folder gets a class stub, so its name and folders must be valid Java names.
+  const javaFileProblem = (value: string) => {
+    const sources = layout ? `${layout.config.layout.sources}/` : null;
+    if (!sources || !value.startsWith(sources) || !value.endsWith(".java")) return null;
+    const parts = value.slice(sources.length, -".java".length).split("/");
+    const name = parts.pop() ?? "";
+    if (!isJavaIdentifier(name)) return `${name || "(empty)"} isn't a valid Java class name. Use letters, digits and _, starting with a letter.`;
+    const bad = parts.find((part) => !isJavaIdentifier(part));
+    return bad === undefined ? null : `The folder ${bad} isn't a valid Java package name.`;
+  };
+
   const pathProblem = (value: string, original?: string) =>
     !PROJECT_PATH.test(value) ? "Use a relative path such as src/main/java/com/example/Thing.java." :
     value !== original && paths.includes(value) ? "A file with that path already exists." : null;
@@ -479,7 +491,7 @@ export function Workspace({ initial, onClose }: WorkspaceProps) {
           label="Path inside the project"
           initial={layout ? `${layout.config.layout.sources}/${layout.config.project.package.replaceAll(".", "/")}/NewClass.java` : "src/main/java/NewClass.java"}
           confirmLabel="Create"
-          validate={(value) => pathProblem(value)}
+          validate={(value) => pathProblem(value) ?? javaFileProblem(value)}
           onCancel={() => setDialog(null)}
           onConfirm={async (path) => {
             setDialog(null);
