@@ -18,6 +18,23 @@ function modIdFrom(name: string): string {
 
 const MOD_ID = /^[a-z][a-z0-9-_]{1,63}$/;
 const PACKAGE = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
+// Reserved words can't be package segments ("com.example.class" doesn't compile).
+const JAVA_RESERVED = new Set([
+  "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue",
+  "default", "do", "double", "else", "enum", "extends", "final", "finally", "float", "for", "goto", "if",
+  "implements", "import", "instanceof", "int", "interface", "long", "native", "new", "package", "private",
+  "protected", "public", "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
+  "throw", "throws", "transient", "try", "void", "volatile", "while", "true", "false", "null", "_",
+]);
+
+function validPackage(name: string): boolean {
+  return PACKAGE.test(name) && name.split(".").every((segment) => !JAVA_RESERVED.has(segment));
+}
+
+function packageSegment(modId: string): string {
+  const segment = modId.replace(/[^a-z0-9_]/g, "_");
+  return JAVA_RESERVED.has(segment) ? `${segment}_mod` : segment;
+}
 
 export function NewProjectDialog({ onCancel, onCreated }: NewProjectDialogProps) {
   const { client, store } = useServices();
@@ -34,7 +51,7 @@ export function NewProjectDialog({ onCancel, onCreated }: NewProjectDialogProps)
   const [creating, setCreating] = useState(false);
 
   const effectiveModId = modId ?? modIdFrom(name);
-  const effectivePackage = packageName ?? `com.example.${effectiveModId.replace(/[^a-z0-9_]/g, "_")}`;
+  const effectivePackage = packageName ?? `com.example.${packageSegment(effectiveModId)}`;
 
   useEffect(() => {
     gameVersions()
@@ -70,7 +87,7 @@ export function NewProjectDialog({ onCancel, onCreated }: NewProjectDialogProps)
   const validation =
     name.trim() === "" ? "Enter a project name." :
     !MOD_ID.test(effectiveModId) ? "The mod ID must be 2–64 characters: lowercase letters, digits, - and _, starting with a letter." :
-    !PACKAGE.test(effectivePackage) ? "The package must be a valid Java package name, such as com.example.mymod." :
+    !validPackage(effectivePackage) ? "The package must be a valid Java package name, such as com.example.mymod, with no Java keywords in it." :
     !details || !loader || !fabricApi ? "Choose a supported Minecraft version." :
     null;
 
