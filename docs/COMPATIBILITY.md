@@ -43,6 +43,9 @@ Libraries are matched by content hash, so any folder layout works. Matched files
 - **Real Fabric load, 1.21.1, revised sample** (run by the operator, 2026-12-01): all four expectations fired (`MODULUS registry lookup minecraft:diamond`, the `MinecraftServer.loadLevel` Mixin, `MODULUS item minecraft:diamond x3 (max 64)`, the `SERVER_STARTED` callback), the server reached `Done` and exited with code 0, nothing was logged at ERROR level.
 - **Real Fabric load, 1.21.11, revised sample** (run by the operator, 2026-12-01): all four expectations fired, the server reached `Done` and exited with code 0, nothing was logged at ERROR level.
 
+- **Firefox 161** (headless, WebDriver BiDi, 2026-12-01): the compiler suite, the Fabric classpath suite, the engine harness (cross-origin isolated and not, including cancellation) and the Minecraft 1.21.1 environment harness all pass. Environment preparation took 11.4 s, 4.8 s from the OPFS cache, and the build of the sample mod 2.9 s. `performance.measureUserAgentSpecificMemory` is not available in Firefox, so no memory figure was recorded there.
+- **IDE end to end in Chromium** (`tests/browser/ide-e2e.mjs`): create, edit, save, select version, import libraries, compile with diagnostics and editor markers, build, validate, download the JAR, retarget to 26.1.2 and build for Java 25, reload and reopen, ZIP export and import, rename and delete.
+
 ### Partially verified
 
 - Mixin remapping: `@Mixin` class literals and `@Inject(method = "name")` are load-tested. `@At(target = …)`, `@Accessor`, `@Invoker`, `@Shadow` and `@Unique` are built and checked against Fabric's intermediary file (1.21.1: `tickCount`→`field_4572`, `motd`→`field_4564`, `haveTime`→`method_3866`, `tickChildren`→`method_3813`); not yet load-tested. MixinExtras injectors and `targets = "…"` strings are untested.
@@ -55,7 +58,8 @@ Libraries are matched by content hash, so any folder layout works. Matched files
 - Refmap generation (not needed for Loom 1.12+ style builds, which this follows).
 - Access wideners and class tweakers.
 - Minecraft versions other than the three above have not been tested.
-- Firefox and Safari.
+- Safari: not tested (no Safari on the test machine). Known risk: Safari's OPFS has historically lacked `createWritable` on the main thread, which the IDE's project storage uses.
+- The IDE end-to-end test has not been ported to Firefox.
 
 ### Blocked
 

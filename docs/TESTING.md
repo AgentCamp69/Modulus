@@ -1,5 +1,15 @@
 # Testing
 
+## Test artifacts
+
+Real-artifact tests need Minecraft JARs, mappings, libraries and Fabric artifacts. Fetch them once, verified against Mojang's and Fabric's checksums, into `~/.cache/modulus-test-artifacts` (override with `MODULUS_TEST_ARTIFACTS`):
+
+```
+python3 -I scripts/fetch-test-artifacts.py
+```
+
+That directory works as both `MODULUS_MAPPING_ARTIFACTS` and `MODULUS_FIXTURES` below.
+
 ## Rust
 
 ```
@@ -91,4 +101,19 @@ MODULUS_SITE=apps/web/dist MODULUS_FIXTURES=/path MODULUS_OUTPUT_DIR=/tmp/mods n
 
 ```
 JAVA=/usr/lib/jvm/java-21-openjdk/bin/java node tests/fabric-load/run-server.mjs --minecraft 1.21.1 --loader 0.20.1 --fabric-api 0.116.18+1.21.1 --mod tests/fabric-load/mods/browser-1.21.1.jar --expect "MODULUS mixin applied|MODULUS item|MODULUS server started"
+```
+
+## Firefox
+
+`tests/browser/run-firefox.mjs` drives Firefox through its built-in WebDriver BiDi endpoint and takes the same pages and environment variables as `run-chromium.mjs`:
+
+```
+MODULUS_SITE=apps/web/dist MODULUS_FIXTURES=~/.cache/modulus-test-artifacts node tests/browser/run-firefox.mjs harness.html
+```
+
+## IDE end to end
+
+```
+(cd apps/web && npm run build)
+MODULUS_FIXTURES=~/.cache/modulus-test-artifacts node tests/browser/ide-e2e.mjs
 ```
