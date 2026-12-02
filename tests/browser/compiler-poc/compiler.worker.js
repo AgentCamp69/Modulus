@@ -87,6 +87,6 @@ self.onmessage = async ({ data }) => {
   try {
     self.postMessage({ id: data.id, ok: true, value: await compile(data) });
   } catch (error) {
-    self.postMessage({ id: data.id, ok: false, error: String(error?.stack ?? error) });
+    self.postMessage({ id: data.id, ok: false, error: `${error} ${error?.message ?? ""} ${error?.stack ?? ""}` });
   }
 };
