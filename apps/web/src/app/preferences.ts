@@ -21,5 +21,11 @@ export function loadPreferences(): Preferences {
 }
 
 export function savePreferences(preferences: Preferences): void {
-  localStorage.setItem(KEY, JSON.stringify(preferences));
+  // localStorage throws when it is unavailable (some private windows, blocked site data) or full.
+  // The new settings still apply for this session; they just aren't remembered.
+  try {
+    localStorage.setItem(KEY, JSON.stringify(preferences));
+  } catch {
+    // ignore
+  }
 }
